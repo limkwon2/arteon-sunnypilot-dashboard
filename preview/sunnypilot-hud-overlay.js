@@ -235,11 +235,18 @@ function road(g,a,e,half){
  return gr
  }
  const lanes=[e.outer?.[0],a[14],a[15],e.outer?.[1]]
+ const innerGreen=['engaged','lat_only'].includes(stateOf(a,e))
  lanes.forEach((l,i)=>{
  const p=e.laneLineProbs?.[i]??(l?.length?1:0)
- if(p>0)polygon(g,strip(l,.028*p,max),fadeGrad('255,255,255',clamp(p,0,.78)))
+ if(p>0){
+  const isInner=(i===1||i===2)
+  const w=(isInner?.048:.038)*clamp(p,.35,1)
+  const rgb=isInner&&innerGreen?'36,238,128':'255,255,255'
+  const alpha=isInner&&innerGreen?clamp(p,.45,.9):clamp(p,.25,.82)
+  polygon(g,strip(l,w,max),fadeGrad(rgb,alpha))
+ }
  })
- e.edges?.forEach((l,i)=>polygon(g,strip(l,.026,max),fadeGrad('255,50,50',clamp(1-(e.edgeStd?.[i]??0),0,.85))))
+ e.edges?.forEach((l,i)=>polygon(g,strip(l,.044,max),fadeGrad('255,255,255',clamp(1-(e.edgeStd?.[i]??0),.35,.88))))
  const d=a[10],limit=d!=null?clamp(2*d-Math.min(.7*d,10),0,max):max
  const ribbon=strip(path,half,limit,false),long=e.hasLong??!!a[7]
  const gradient=g.createLinearGradient(0,1050,0,280)
