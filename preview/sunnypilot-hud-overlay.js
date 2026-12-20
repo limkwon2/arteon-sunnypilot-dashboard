@@ -177,11 +177,10 @@ function project(cal){
  return [2160*(.5+1141.5/1344*(sy*px+cy*ry)/depth),1080*(.5+1141.5/760*(cp*rz-sp*x)/depth)]
  }
 }
-function polygon(g,p,color,strokeColor=null,lineW=1.5){
+function polygon(g,p,color){
  if(p.length<3)return
  g.beginPath();for(const [x,y] of p)g.lineTo(x,y)
  g.closePath();g.fillStyle=color;g.fill()
- if(strokeColor){g.strokeStyle=strokeColor;g.lineWidth=lineW;g.lineJoin='round';g.stroke()}
 }
 function smooth3D(arr,sub=3){
  if(!arr||arr.length<9)return arr
@@ -228,48 +227,29 @@ function road(g,a,e,half){
  }
  return l.concat(r.reverse())
  }
- const laneFade=(alpha,rgb)=>{
- const gr=g.createLinearGradient(0,1050,0,420)
- gr.addColorStop(0,`rgba(${rgb},${alpha})`)
- gr.addColorStop(.65,`rgba(${rgb},${(alpha*.75).toFixed(3)})`)
- gr.addColorStop(1,`rgba(${rgb},0)`)
- return gr
- }
  const lanes=[e.outer?.[0],a[14],a[15],e.outer?.[1]]
- const lcActive=e.laneChangeState&&e.laneChangeState!=='off'
- const lcDir=e.laneChangeDirection
  lanes.forEach((l,i)=>{
  const p=e.laneLineProbs?.[i]??(l?.length?1:0)
- if(p>0.08){
- const isTarget=(lcActive&&((lcDir==='left'&&i===1)||(lcDir==='right'&&i===2)))
- const alpha=isTarget?0.92:clamp(p,.15,.85)
- const w=(isTarget?.068:.052)*(.45+.55*p)
- const rgb=isTarget?'0,235,165':'255,255,255'
- polygon(g,strip(l,w,max),laneFade(alpha,rgb),`rgba(${rgb},${(alpha*.45).toFixed(3)})`,isTarget?2.5:2)
- }
+ if(p>0)polygon(g,strip(l,.025*p,max),'rgba(255,255,255,'+clamp(p,0,.7)+')')
  })
- e.edges?.forEach((l,i)=>{
- const alpha=clamp(1-(e.edgeStd?.[i]??0),0.2,0.85)
- polygon(g,strip(l,.06,max),laneFade(alpha,'255,72,72'),`rgba(255,90,90,${(alpha*.45).toFixed(3)})`,2)
- })
+ e.edges?.forEach((l,i)=>polygon(g,strip(l,.025,max),'rgba(255,0,0,'+clamp(1-(e.edgeStd?.[i]??0),0,1)+')'))
  const d=a[10],limit=d!=null?clamp(2*d-Math.min(.7*d,10),0,max):max
  const ribbon=strip(path,half,limit,false),long=e.hasLong??!!a[7]
- const gradient=g.createLinearGradient(0,1050,0,260)
+ const gradient=g.createLinearGradient(0,1050,0,30)
  let n=0
+ const ribbonHalf=Math.floor(ribbon.length/2),accelLen=e.accel?.length||0
  if(!long){
- gradient.addColorStop(0,'rgba(13,248,122,0.58)');gradient.addColorStop(.5,'rgba(101,255,148,0.42)');gradient.addColorStop(1,'rgba(114,255,92,0)')
- }else{
- const count=Math.min(ribbon.length/2,e.accel?.length||0)
- for(let i=0;i<count;){
+ gradient.addColorStop(0,'#0df87a66');gradient.addColorStop(.5,'#72ff5c59');gradient.addColorStop(1,'#72ff5c00')
+ }else if(accelLen>1&&ribbonHalf>1){
+ for(let i=0;i<ribbonHalf;i+=2){
  const t=1-(ribbon[i][1]-30)/1020
- if(t<0||t>1){i++;continue}
- const ax=e.accel[i],h=clamp(60+ax*35,0,120),s=Math.min(1,Math.abs(ax*1.5)),alpha=clamp((.82-t)/.42,0,1)*.58
- gradient.addColorStop(t,'hsla('+h+','+s*100+'%,'+(90-s*32)+'%,'+alpha+')');n++
- i+=i+2<count?2:1
+ if(t<0||t>1)continue
+ const ax=e.accel[Math.min(accelLen-1,Math.round(i*(accelLen-1)/(ribbonHalf-1)))]
+ const h=clamp(60+ax*35,0,120),s=Math.min(1,Math.abs(ax*1.5)),alpha=clamp((.75-t)/.375,0,1)*.4
+ gradient.addColorStop(t,'hsla('+h+','+s*100+'%,'+(95-s*33)+'%,'+alpha+')');n++
  }
  }
- const pathEdge=long&&n>=2?'rgba(180,255,215,0.42)':'rgba(101,255,204,0.45)'
- polygon(g,ribbon,long&&n<2?'rgba(255,255,255,0.24)':gradient,pathEdge,2.5)
+ polygon(g,ribbon,long&&n<2?'#ffffff1e':gradient)
  if(!long)return
  for(const lead of [[a[10],a[11],a[16]],e.leadTwo]){
  if(!lead||!(lead[0]>0)||lead[2]==null)continue
