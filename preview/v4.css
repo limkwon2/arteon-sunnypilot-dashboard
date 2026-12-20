@@ -1,0 +1,24 @@
+h1 .rflat{display:inline-flex;align-items:center;gap:.12em;font-size:.29em;letter-spacing:.05em;border-bottom:2px solid #2885eb;line-height:1.2;padding:0 .14em .2em}
+h1 .rflat img:first-child{width:2.3em;filter:none;clip-path:none;mix-blend-mode:normal}
+.rflat b{transform:skew(-14deg);font-weight:900}
+.stage{isolation:isolate}
+.stage:before,.dark .stage:before{inset:0 -3% 1%;background:radial-gradient(ellipse at 50% 45%,#f5fbff,transparent 55%),linear-gradient(#6d91b688,#b2cce178 56%,#5a87ab88);mask-image:radial-gradient(ellipse,#000 38%,transparent 73%)}
+.stage.nightScene:before{background:radial-gradient(ellipse at 54% 62%,#4d77aa 18%,#7da1ca88 44%,transparent 71%)}
+.dark .stage.nightScene:before{background:radial-gradient(ellipse at 54% 62%,#43698b,#14284380 51%,transparent 74%)}
+.dark .stage:not(.nightScene):before{opacity:.45}
+.stage[data-sky=clear]:before{opacity:.55}
+#rain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;mask-image:radial-gradient(ellipse,#000 49%,transparent 73%)}
+.climate{position:absolute;right:2%;top:5%;display:flex;gap:3px;z-index:3}
+.climate button{font-size:12px;padding:9px 12px;background:var(--glass)}
+.climate svg.lucide{width:16px;height:16px}
+.hud,#pilotHud{z-index:2}
+.moving .climate,#spin[hidden]{display:none}
+.credit{display:block;opacity:.75;padding-top:8px;font-size:10px}
+@media(max-width:680px){
+.climate{top:2%;right:0;flex-direction:column;gap:2px}
+.climate button{padding:5px 8px;font-size:10px}
+.climate svg.lucide{width:13px;height:13px}
+#spin span{display:none}
+.hud{gap:0}
+.hud button{padding:8px 6px}
+}
