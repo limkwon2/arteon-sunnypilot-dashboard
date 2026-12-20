@@ -227,29 +227,39 @@ function road(g,a,e,half){
  }
  return l.concat(r.reverse())
  }
+ const fadeGrad=(rgb,a0)=>{
+ const gr=g.createLinearGradient(0,1050,0,340)
+ gr.addColorStop(0,`rgba(${rgb},${a0})`)
+ gr.addColorStop(.55,`rgba(${rgb},${(a0*.75).toFixed(3)})`)
+ gr.addColorStop(1,`rgba(${rgb},0)`)
+ return gr
+ }
  const lanes=[e.outer?.[0],a[14],a[15],e.outer?.[1]]
  lanes.forEach((l,i)=>{
  const p=e.laneLineProbs?.[i]??(l?.length?1:0)
- if(p>0)polygon(g,strip(l,.025*p,max),'rgba(255,255,255,'+clamp(p,0,.7)+')')
+ if(p>0)polygon(g,strip(l,.028*p,max),fadeGrad('255,255,255',clamp(p,0,.78)))
  })
- e.edges?.forEach((l,i)=>polygon(g,strip(l,.025,max),'rgba(255,0,0,'+clamp(1-(e.edgeStd?.[i]??0),0,1)+')'))
+ e.edges?.forEach((l,i)=>polygon(g,strip(l,.026,max),fadeGrad('255,50,50',clamp(1-(e.edgeStd?.[i]??0),0,.85))))
  const d=a[10],limit=d!=null?clamp(2*d-Math.min(.7*d,10),0,max):max
  const ribbon=strip(path,half,limit,false),long=e.hasLong??!!a[7]
- const gradient=g.createLinearGradient(0,1050,0,30)
+ const gradient=g.createLinearGradient(0,1050,0,280)
  let n=0
  const ribbonHalf=Math.floor(ribbon.length/2),accelLen=e.accel?.length||0
- if(!long){
- gradient.addColorStop(0,'#0df87a66');gradient.addColorStop(.5,'#72ff5c59');gradient.addColorStop(1,'#72ff5c00')
- }else if(accelLen>1&&ribbonHalf>1){
+ if(!long||accelLen<=1||ribbonHalf<=1){
+ gradient.addColorStop(0,'rgba(13,248,122,0.72)');gradient.addColorStop(.45,'rgba(72,255,130,0.48)');gradient.addColorStop(1,'rgba(114,255,92,0)')
+ }else{
  for(let i=0;i<ribbonHalf;i+=2){
  const t=1-(ribbon[i][1]-30)/1020
  if(t<0||t>1)continue
  const ax=e.accel[Math.min(accelLen-1,Math.round(i*(accelLen-1)/(ribbonHalf-1)))]
- const h=clamp(60+ax*35,0,120),s=Math.min(1,Math.abs(ax*1.5)),alpha=clamp((.75-t)/.375,0,1)*.4
- gradient.addColorStop(t,'hsla('+h+','+s*100+'%,'+(95-s*33)+'%,'+alpha+')');n++
+ const h=ax<-0.25?clamp(135+ax*90,0,135):clamp(135+ax*15,120,150)
+ const s=ax<-0.25?clamp(0.75-ax*0.4,0.75,1)*100:88
+ const l=ax<-0.25?56:54
+ const alpha=clamp((.78-t)/.42,0,1)*.62
+ gradient.addColorStop(t,`hsla(${h},${s}%,${l}%,${alpha})`);n++
  }
  }
- polygon(g,ribbon,long&&n<2?'#ffffff1e':gradient)
+ polygon(g,ribbon,long&&n<2?'rgba(13,248,122,0.42)':gradient)
  if(!long)return
  for(const lead of [[a[10],a[11],a[16]],e.leadTwo]){
  if(!lead||!(lead[0]>0)||lead[2]==null)continue
