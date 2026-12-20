@@ -10,7 +10,7 @@ export async function vehicle(host,state){
  renderer.toneMapping=T.ACESFilmicToneMapping
  renderer.toneMappingExposure=1.04
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(25,1,.05,100)
- const carLoad=new GLTFLoader().loadAsync('/arteon-lite.glb').catch(()=>new GLTFLoader().loadAsync('/car.glb'))
+ const carLoad=new GLTFLoader().loadAsync('arteon-lite.glb').catch(()=>new GLTFLoader().loadAsync('car.glb'))
  const pm=new T.PMREMGenerator(renderer)
  try{
  const env=await new RGBELoader().loadAsync(hdri)
