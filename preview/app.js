@@ -9,8 +9,9 @@ const names=['차량','여정','리플레이','인사이트','진단'],symbols=[
 const pages=[...document.querySelectorAll('section')],dialog=$('dialog')
 $('nav').innerHTML=names.map((n,i)=>`<button data-go="${i}">${icon(symbols[i])}${n}</button>`).join('')
 const glide=setupNav($('nav'))
-const data=await Promise.all(['today-trips','today-events','index'].map(k=>fetch(k+'.json').then(r=>r.json())))
-const trips=data[0].map(e=>e.data).reverse(),events=data[1],idx=data[2]
+const HA_DEV=new URLSearchParams(location.search).has('ha')
+const data=await Promise.all(['today-trips','today-events','index'].map(k=>fetch(k+'.json').then(r=>r.ok?r.json():(k==='today-trips'?[]:{})).catch(()=>k==='today-trips'?[]:{})))
+const trips=(Array.isArray(data[0])?data[0]:[]).map(e=>e.data).filter(Boolean).reverse(),events=data[1]||{},idx=data[2]||{}
 const colors=['#286ef2','#04ae8b','#f49c19','#b570ee','#ee628b','#00a5c8','#8656ec','#f16a37']
 const sum=fn=>trips.reduce((a,t)=>a+fn(t),0),km=t=>+(t.distance_m/1000).toFixed(2),total=(sum(t=>t.distance_m)/1000).toFixed(1)
 const time=t=>t.slice(11,16),clock=s=>[Math.floor(s/60),Math.floor(s%60)].map(x=>String(x).padStart(2,'0')).join(':'),dur=s=>Math.floor(s/3600)?Math.floor(s/3600)+'시간 '+Math.floor(s/60%60)+'분':clock(s),pt=p=>[p.latitude,p.longitude],coords=t=>t.route.map(pt)
@@ -57,9 +58,15 @@ function update(){
  $('#doors').innerHTML=icon(opened().length?'lock-open':'lock-keyhole')+(opened().length?opened().length+'개 열림':'도어 잠김')
  $('#lights').innerHTML=icon('lightbulb')+'라이트'
  $('#lights').classList.toggle('active',state.light)
- $('#voltage').innerHTML=volts().toFixed(2)+'<small>V</small>'
- $('#voltState').textContent=state.drive?'주행 · 충전 중':'주차 · 대기 중'
+ $('#voltage').innerHTML=HA_DEV?'—<small>V</small>':volts().toFixed(2)+'<small>V</small>'
+ $('#voltState').textContent=HA_DEV?'오프라인 · 미수신':(state.drive?'주행 · 충전 중':'주차 · 대기 중')
  $('#dayKm').textContent='12.19  +'+total+' km'
+ if(HA_DEV){
+  const loc=$('.local');if(loc)loc.textContent='2026.12.19 DEV'
+  const fuelBtn=$('aside button:nth-child(1)');if(fuelBtn){const b=fuelBtn.querySelector('b');const sm=fuelBtn.querySelector('span>small');if(b)b.innerHTML='—<small>%</small>';if(sm)sm.textContent='미수신 · 디젤 66 L'}
+  const odoBtn=$('aside button:nth-child(3)');if(odoBtn){const b=odoBtn.querySelector('b');if(b)b.innerHTML='—<small>km</small>'}
+  const netBtn=$('#net');if(netBtn)netBtn.innerHTML='<i class="dot" style="background:#94a3b8"></i>오프라인 <span>기록</span>'
+ }
  model?.update()
  icons()
  if(page===4)health()
@@ -83,11 +90,13 @@ $('#settings').onclick=$('#doors').onclick=$('#net').onclick=simulate
 $('#drive').onclick=()=>{state.drive=!state.drive;state.speed=state.drive?78:0;opened().forEach(k=>state[k]=false);update()}
 $('#lights').onclick=()=>{state.light=!state.light;update()}
 function overview(){
- const highlight=idx[trips[sel].id.slice(0,8)].jump||[0,0]
+ if(!trips.length){$('#summary').innerHTML='<div class="panel glass" style="padding:24px;text-align:center">수신된 주행 기록이 없습니다.</div>';return}
+ const highlight=idx[trips[sel]?.id?.slice(0,8)]?.jump||[0,0]
  const poster=trips[sel].id.slice(0,8)+'_'+highlight[0]+'.mp4#t='+highlight[1]
+ const prefix=HA_DEV?'../media/':'/'
  $('#summary').innerHTML=`<button class="glass" data-go="1"><span><label>${icon('map-pinned')}하루 여정 ${icon('arrow-up-right')}</label><div class="big">${total}<small>km</small></div><small>12월 19일 &nbsp; · &nbsp; 8회 &nbsp; · &nbsp; ${dur(sum(t=>t.duration_s))}</small></span>
  <div class="art" id="miniMap"></div></button>
- <button class="glass" id="feature"><video class="art" playsinline muted preload="auto" src="/${poster}"></video><span><label>${icon('clapperboard')}주행 리플레이 ${icon('arrow-up-right')}</label><div class="big">18:20 <small>– 19:19</small></div><small>세션 7 &nbsp; · &nbsp; 58.9 km &nbsp; · &nbsp; 이벤트 111개</small></span><span class="play">${icon('play')}</span></button>`
+ <button class="glass" id="feature"><video class="art" playsinline muted preload="auto" src="${prefix}${poster}"></video><span><label>${icon('clapperboard')}주행 리플레이 ${icon('arrow-up-right')}</label><div class="big">18:20 <small>– 19:19</small></div><small>세션 7 &nbsp; · &nbsp; 58.9 km &nbsp; · &nbsp; 이벤트 111개</small></span><span class="play">${icon('play')}</span></button>`
  const mini=L.map('miniMap',{preferCanvas:true,attributionControl:false,zoomControl:false,dragging:false,scrollWheelZoom:false,boxZoom:false,doubleClickZoom:false,touchZoom:false,keyboard:false,zoomSnap:.25})
  mini.fitBounds(trips.flatMap(coords),{paddingTopLeft:[48,14],paddingBottomRight:[13,16]})
  baseLayer(mini,true)
@@ -156,10 +165,11 @@ function journey(){
 const sensors=[['속도','speed','km/h'],['엔진','rpm','rpm'],['터보 부스트','boost_bar','bar'],['DSG','gear',''],['냉각수','coolant_c','°C'],['엔진 오일','oil_c','°C'],['미션 오일','dsg_c','°C'],['횡 G','lat_g','g'],['종 G','lon_g','g'],['DPF 재생 후','dpf','km'],['엔진 부하','load_pct','%'],['페달','pedal_pct','%'],['토크','torque_nm','Nm'],['흡기','intake_c','°C'],['연료 소모','fuel_lph','L/h']]
 const eventColors={attention:'#f05b78',speed:'#328af6',lane:'#08b899',engage:'#ec9a20'}
 function studio(highlight){
- const t=trips[sel],id=t.id.slice(0,8),m=idx[id],duration=t.duration_s
+ if(!trips.length){$('#studio').innerHTML=heading('리플레이 스튜디오')+'<div class="panel glass" style="padding:36px;text-align:center">수신된 주행 세션이 없습니다.</div>';return}
+ const t=trips[sel]||trips[0],id=t.id.slice(0,8),m=idx[id]||{parts:[]},duration=t.duration_s||60
  const start=Date.parse(t.started_at),at=p=>(Date.parse(p.timestamp)-start)/1000
- const parts=m.parts.map(i=>({i,sec:(Date.parse(t.started_at.slice(0,11)+m.starts[i]+'+09:00')-start)/1000}))
- const list=events[t.id].map(e=>({...e,pos:(parts[Math.floor(e.sec/120)]?.sec??0)+e.sec%120}))
+ const parts=(m.parts||[]).map(i=>({i,sec:(Date.parse(t.started_at.slice(0,11)+(m.starts?.[i]||'00:00:00')+'+09:00')-start)/1000}))
+ const list=(events[t.id]||[]).map(e=>({...e,pos:(parts[Math.floor(e.sec/120)]?.sec??0)+e.sec%120}))
  const moment=m.jump?parts.find(p=>p.i===m.jump[0]).sec+m.jump[1]:0
  let sec=highlight?moment:0,playing=false,rate=1,key='',last=0,frame=0,alive=true
  $('#studio').innerHTML=heading('리플레이 스튜디오',selectTrip())+`<div class="stack">
@@ -205,7 +215,7 @@ function studio(highlight){
  function sync(force=false){
  const part=parts.findLast(p=>p.sec<=sec)||parts[0],offset=Math.max(0,sec-part.sec)
  const file=id+'_'+part.i
- if(key!==file){key=file;frameSpeed=null;v.src='/'+file+'.mp4';v.load();hud.load(file)}
+ if(key!==file){key=file;frameSpeed=null;v.src=(HA_DEV?'../media/':'/')+file+'.mp4';v.load();hud.load(file)}
  if(v.readyState>=1){
  const target=Math.min(Math.max(0,v.duration-.05),offset)
  if(force||(!v.seeking&&Math.abs(v.currentTime-target)>.5))v.currentTime=target
@@ -219,9 +229,10 @@ function studio(highlight){
  const point=pt(r[j]).map((a,i)=>mix(a,pt(r[k])[i]))
  pointer.setLatLng(point)
  if(!map.getBounds().contains(point))map.panTo(point,{animate:false})
- const a=t.session_telemetry[j],b=t.session_telemetry[k]
+ const a=t.session_telemetry?.[j]||{},b=t.session_telemetry?.[k]||a
  for(const [,s] of sensors){
- const value=s==='dpf'?'—':s==='gear'?a.gear:s==='speed'?(frameSpeed??mix(r[j].speed_kph,r[k].speed_kph)).toFixed(1):mix(a[s],b[s]).toFixed(s.includes('_g')||s==='boost_bar'?2:s==='fuel_lph'?1:0)
+ const hasVal=a[s]!=null&&b[s]!=null
+ const value=s==='dpf'?'—':s==='gear'?(a.gear??'—'):s==='speed'?(frameSpeed??(r[j]&&r[k]?mix(r[j].speed_kph,r[k].speed_kph):0)).toFixed(1):hasVal?mix(a[s],b[s]).toFixed(s.includes('_g')||s==='boost_bar'?2:s==='fuel_lph'?1:0):'—'
  $('#'+s).textContent=value
  }
  instruments(sec/duration)
@@ -287,18 +298,29 @@ function donut(label,sub,items){
  return `<div class="wheelChart"><div class="pie" style="background:conic-gradient(${slices})"><div><b>${label}</b><small>${sub}</small></div></div><div>${items.map(([k,v],i)=>`<div class="split"><span><i style="background:${colors[i]}"></i>${k}</span><b>${v.toFixed(1).replace(/\.0$/,'')}%</b></div>`).join('')}</div></div>`
 }
 function stats(){
- const seconds=sum(t=>t.duration_s),assist=sum(t=>t.assist.assistDurationS),ratio=assist/seconds*100
- const samples=trips.flatMap(t=>t.session_telemetry),gears=[...new Set(samples.map(s=>s.gear))].sort().map(k=>[k,samples.filter(s=>s.gear===k).length/samples.length*100])
- const top=gears.slice().sort((a,b)=>b[1]-a[1])[0][0]
+ const seconds=sum(t=>t.duration_s||0),assist=sum(t=>t.assist?.assistDurationS||0),ratio=seconds?assist/seconds*100:0
+ const samples=trips.flatMap(t=>t.session_telemetry||[]),gears=[...new Set(samples.map(s=>s.gear).filter(Boolean))].sort().map(k=>[k,samples.filter(s=>s.gear===k).length/samples.length*100])
+ const top=gears.length?gears.slice().sort((a,b)=>b[1]-a[1])[0][0]:'—'
+ const rpmNums=samples.map(s=>s.rpm).filter(x=>typeof x==='number')
+ const rpmBuckets=rpmNums.length?[
+  ['~1,200',Math.round(rpmNums.filter(x=>x<=1200).length/rpmNums.length*100)],
+  ['1,200 – 1,800',Math.round(rpmNums.filter(x=>x>1200&&x<=1800).length/rpmNums.length*100)],
+  ['1,800 – 2,400',Math.round(rpmNums.filter(x=>x>1800&&x<=2400).length/rpmNums.length*100)],
+  ['2,400 이상',Math.round(rpmNums.filter(x=>x>2400).length/rpmNums.length*100)],
+ ]:[]
+ const econHtml=HA_DEV
+  ?`<div class="glass panel economy"><h3>디젤 연비</h3><div class="big">— <small>km/L</small></div><small>오프라인 주행 기록에 연비 누적값이 없습니다.</small></div>`
+  :`<div class="glass panel economy"><h3>디젤 연비 <small>예시</small></h3><div class="big">15.8 <small>km/L</small></div><div class="roads">${icon('waypoints')} 고속도로 <b>18.9</b> ${icon('building-2')} 도심 <b>13.4</b></div><details><summary>연료 · 예열 상세</summary>${rows({'연료 차단 비율':'16.5%','공회전 연료 비중':'6.4%','평균 예열':'8.4분','여름 / 겨울':'5.6분 / 11.2분','관성 주행':'14.2%'})}</details></div>`
+ const rpmHtml=HA_DEV
+  ?(rpmBuckets.length?panel('엔진 회전수 · 실측 표본','<div class="distribution">'+rpmBuckets.map(([,p],i)=>'<i style="flex:'+Math.max(1,p)+';background:'+colors[i]+'"></i>').join('')+'</div><div class="rpmKey">'+rpmBuckets.map(([k,v],i)=>'<span style="--tone:'+colors[i]+'"><small>'+k+' rpm</small><b>'+v+'%</b></span>').join('')+'</div>'):panel('엔진 회전수','<small>표본 없음</small>'))
+  :panel('엔진 회전수 · 예시','<div class="distribution">'+[18,46,27,9].map((p,i)=>'<i style="flex:'+p+';background:'+colors[i]+'"></i>').join('')+'</div><div class="rpmKey">'+[['~1,200',18],['1,200 – 1,800',46],['1,800 – 2,400',27],['2,400 이상',9]].map(([k,v],i)=>'<span style="--tone:'+colors[i]+'"><small>'+k+' rpm</small><b>'+v+'%</b></span>').join('')+'</div>')
  $('#stats').innerHTML=heading('주행 인사이트','<button data-go="1">하루 여정 보기 ↗</button>')+`
  <div class="report"><div class="glass panel distance"><div class="split wrap"><div><label>하루 주행 거리</label><div class="big">${total}<small>km</small></div></div><div class="switch"><button id="byKm" class="active">거리</button><button id="byMin">시간</button></div></div>
- <div id="columns"></div><div class="split wrap foot"><small>세션을 누르면 해당 경로로 이동합니다</small><b>${dur(seconds)} · 평균 ${(total/seconds*3600).toFixed(1)} km/h</b></div></div>
- ${panel('주행 보조',donut(ratio.toFixed(1)+'%','보조 시간 비율',[['보조',ratio],['수동',100-ratio]])+rows({'보조 시간':dur(assist),'보조 시작':sum(t=>t.assist.engagements)+'회'}))}
- <div class="glass panel economy"><h3>디젤 연비 <small>예시</small></h3><div class="big">15.8 <small>km/L</small></div>
- <div class="roads">${icon('waypoints')} 고속도로 <b>18.9</b> ${icon('building-2')} 도심 <b>13.4</b></div>
- <details><summary>연료 · 예열 상세</summary>${rows({'연료 차단 비율':'16.5%','공회전 연료 비중':'6.4%','평균 예열':'8.4분','여름 / 겨울':'5.6분 / 11.2분','관성 주행':'14.2%'})}</details></div>
- ${panel('DSG 기어 분포',donut(top,'최다 표본',gears))}
- ${panel('엔진 회전수 · 예시','<div class="distribution">'+[18,46,27,9].map((p,i)=>'<i style="flex:'+p+';background:'+colors[i]+'"></i>').join('')+'</div><div class="rpmKey">'+[['~1,200',18],['1,200 – 1,800',46],['1,800 – 2,400',27],['2,400 이상',9]].map(([k,v],i)=>'<span style="--tone:'+colors[i]+'"><small>'+k+' rpm</small><b>'+v+'%</b></span>').join('')+'</div>')}
+ <div id="columns"></div><div class="split wrap foot"><small>세션을 누르면 해당 경로로 이동합니다</small><b>${dur(seconds)} · 평균 ${seconds?(total/seconds*3600).toFixed(1):'0.0'} km/h</b></div></div>
+ ${panel('주행 보조',donut(ratio.toFixed(1)+'%','보조 시간 비율',[['보조',ratio],['수동',100-ratio]])+rows({'보조 시간':dur(assist),'보조 시작':sum(t=>t.assist?.engagements||0)+'회'}))}
+ ${econHtml}
+ ${gears.length?panel('DSG 기어 분포',donut(top,'최다 표본',gears)):panel('DSG 기어 분포','<small>표본 없음</small>')}
+ ${rpmHtml}
  </div>`
  function chart(minutes){
  const arr=trips.map(t=>minutes?t.duration_s/60:km(t))
@@ -309,21 +331,21 @@ function stats(){
  $('#byKm').onclick=()=>chart(false);$('#byMin').onclick=()=>chart(true);chart(false)
 }
 function health(){
- const open=opened(),offline=state.net==='오프라인'
- const headline=offline?'콤마4 오프라인':open.length?'열린 도어 · '+open.map(k=>doors[k]).join(', '):state.drive?'주행 중':'주차 중'
+ const open=opened(),offline=HA_DEV||state.net==='오프라인'
+ const headline=offline?'오프라인 (2026.12.19 기록)':open.length?'열린 도어 · '+open.map(k=>doors[k]).join(', '):state.drive?'주행 중':'주차 중'
  const fold=(symbol,name,brief,html)=>`<details><summary>${icon(symbol)}${name}<small>${brief}</small></summary>${html}</details>`
- $('#health').innerHTML=heading('차량 진단','<button id="toggle">'+(state.drive?'주차':'주행')+' 모의 전환</button><button class="primary" id="shell">'+icon('terminal')+' 원격 터미널</button>')+`
- <div class="stack"><div class="healthHero ${offline||open.length?'warn':''}"><div class="statusIcon">${icon(offline?'wifi-off':open.length?'lock-open':'car-front')}</div><div><div class="kicker">LOCAL SIMULATION</div><h2>${headline}</h2><small>콤마4 · ${state.net} &nbsp; / &nbsp; 12V 배터리 · ${volts()} V &nbsp; / &nbsp; DPF 재생 대기</small></div></div>
+ $('#health').innerHTML=heading('차량 진단',HA_DEV?'':'<button id="toggle">'+(state.drive?'주차':'주행')+' 모의 전환</button><button class="primary" id="shell">'+icon('terminal')+' 원격 터미널</button>')+`
+ <div class="stack"><div class="healthHero ${offline||open.length?'warn':''}"><div class="statusIcon">${icon(offline?'wifi-off':open.length?'lock-open':'car-front')}</div><div><div class="kicker">${HA_DEV?'OFFLINE ARCHIVE · 2026.12.19':'LOCAL SIMULATION'}</div><h2>${headline}</h2><small>${HA_DEV?'실시간 수신 대기 · 12V / DPF 미수신':'콤마4 · '+state.net+' &nbsp; / &nbsp; 12V 배터리 · '+volts()+' V &nbsp; / &nbsp; DPF 재생 대기'}</small></div></div>
  ${cockpit()}
  <div class="glass folds">
- ${fold('cpu','ECU 및 차체','MQB · 2.0 TDI',rows({'플랫폼':'Volkswagen MQB','연료 계통':'디젤 · 66 L','엔진 오일 레벨':'62.5%','외기 온도':'5 °C','도로 경사':'0.4%','12V 보조배터리':volts()+' V','하향등':state.light?'켜짐':'꺼짐','도어 / 트렁크':open.map(k=>doors[k]).join(', ')||'닫힘'}))}
- ${fold('wind','DPF 재생 이력','재생 후 342 km',rows({'재생 상태':'대기','마지막 재생 후':'342 km','평균 재생 간격':'548 km','평균 소요 시간':'14분','완료율 / 중단':'92% / 1회','12월 06일':'105,020 km · 14분','11월 27일':'104,472 km · 12분'}))}
- ${fold('radio','콤마4 장치',state.net,rows({'네트워크':state.net,'CPU / GPU':'미수신','메모리 / 저장 공간':'미수신','GPS 정확도':'3.2 m','Reverse WSS':'모의 연결 전용'}))}
- ${fold('history','기록 비교','주행 세션 8건','<div class="row wrap">'+selectTrip()+'<button data-go="2">세션 텔레메트리 열기 ↗</button></div>')}
+ ${fold('cpu','ECU 및 차체','MQB · 2.0 TDI',rows({'플랫폼':'Volkswagen MQB','연료 계통':'디젤 · 66 L','엔진 오일 레벨':HA_DEV?'—':'62.5%','외기 온도':HA_DEV?'—':'5 °C','도로 경사':HA_DEV?'—':'0.4%','12V 보조배터리':HA_DEV?'—':volts()+' V','하향등':HA_DEV?'—':(state.light?'켜짐':'꺼짐'),'도어 / 트렁크':HA_DEV?'—':(open.map(k=>doors[k]).join(', ')||'닫힘')}))}
+ ${fold('wind','DPF 재생 이력',HA_DEV?'미수신':'재생 후 342 km',HA_DEV?rows({'재생 상태':'미수신 (오프라인 로그)'}):rows({'재생 상태':'대기','마지막 재생 후':'342 km','평균 재생 간격':'548 km','평균 소요 시간':'14분','완료율 / 중단':'92% / 1회','12월 06일':'105,020 km · 14분','11월 27일':'104,472 km · 12분'}))}
+ ${fold('radio','콤마4 장치',HA_DEV?'오프라인':state.net,rows({'네트워크':HA_DEV?'미수신':state.net,'CPU / GPU':'미수신','메모리 / 저장 공간':'미수신','GPS 정확도':HA_DEV?'—':'3.2 m','Reverse WSS':HA_DEV?'비활성':'모의 연결 전용'}))}
+ ${fold('history','기록 비교','주행 세션 '+trips.length+'건','<div class="row wrap">'+selectTrip()+'<button data-go="2">세션 텔레메트리 열기 ↗</button></div>')}
  </div></div>`
  $('#pick').onchange=e=>sel=+e.target.value
- $('#toggle').onclick=()=>$('#drive').click()
- $('#shell').onclick=terminal;live();icons()
+ if($('#toggle'))$('#toggle').onclick=()=>$('#drive').click()
+ if($('#shell'))$('#shell').onclick=terminal;live();icons()
 }
 
 function terminal(){
@@ -339,12 +361,14 @@ function terminal(){
 }
 function live(){
  if(page!==4)return
+ if(HA_DEV){sensors.forEach(([,k])=>$('#'+k).textContent='—');instruments();return}
  const f=Math.sin(Date.now()/2100),s=state.drive
  const vals=[s?(78+f*3).toFixed(1):0,s?Math.round(1580+f*95):0,s?(.32+f*.08).toFixed(2):0,s?'D7':'P',90,94,86,s?(f*.05).toFixed(2):0,s?(-f*.07).toFixed(2):0,342,s?36:0,s?12:0,s?165:0,24,s?(4.8+f*.6).toFixed(1):0]
  sensors.forEach(([,k],i)=>$('#'+k).textContent=vals[i]);instruments()
 }
 setInterval(()=>{
  live()
+ if(HA_DEV)return
  amps.shift();amps.push(Math.round(24+5*Math.sin(Date.now()/2500)+Math.random()*8))
  const d='M'+amps.map((y,i)=>[i*5,y]).join(' L')
  $('#line').setAttribute('d',d);$('#area').setAttribute('d',d+' L125 68H0Z')

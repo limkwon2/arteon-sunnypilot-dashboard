@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="vwBg" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#4e94d4"/>
+      <stop offset="55%" stop-color="#175296"/>
+      <stop offset="100%" stop-color="#0a274d"/>
+    </radialGradient>
+    <linearGradient id="vwChrome" x1="18%" y1="12%" x2="84%" y2="88%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="38%" stop-color="#dce4ed"/>
+      <stop offset="72%" stop-color="#9aa8b8"/>
+      <stop offset="100%" stop-color="#eef3f8"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="60" fill="url(#vwBg)" stroke="url(#vwChrome)" stroke-width="6"/>
+  <circle cx="64" cy="64" r="53" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
+  <!-- Classic 2012-2019 VW thick interlocking V and W touching the inner ring -->
+  <path fill="url(#vwChrome)" d="M40.5 14.5 L64 64 L87.5 14.5 L98.5 21 L69 82 L59 82 L29.5 21 Z"/>
+  <path fill="url(#vwChrome)" d="M18.5 34 L45 96 L60 66 L68 66 L83 96 L109.5 34 L115 44 L88 109 L77 109 L64 81 L51 109 L40 109 L13 44 Z"/>
+</svg>
