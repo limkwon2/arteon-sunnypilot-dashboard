@@ -20,14 +20,15 @@ const dayTrips=day=>fetch(LIVE_API+'trips.json?day='+encodeURIComponent(day),{cr
 const data=LIVE_MODE
  ?await Promise.all([dayTrips(today).catch(()=>[]),{}, {},dayTrips('dates').catch(()=>[])])
  :await Promise.all(['today-trips','today-events','index'].map(k=>fetch((HA_DEV?ARCHIVE+'index/':'')+k+'.json').then(r=>r.ok?r.json():(k==='today-trips'?[]:{})).catch(()=>k==='today-trips'?[]:{})))
-const allTrips=(Array.isArray(data[0])?data[0]:[]).map(e=>e?.data||e).filter(t=>t&&t.started_at&&Array.isArray(t.route)&&t.route.length).reverse(),events=data[1]||{},idx=data[2]||{}
+const allTrips=(Array.isArray(data[0])?data[0]:[]).map(e=>e?.data||e).filter(t=>t&&t.started_at&&Array.isArray(t.route)&&t.route.length).sort((a,b)=>Date.parse(a.started_at)-Date.parse(b.started_at)),events=data[1]||{},idx=data[2]||{}
 const kstDay=t=>new Date(Date.parse(t)+32400000).toISOString().slice(0,10),todayKst=new Date(Date.now()+32400000).toISOString().slice(0,10)
 const allDates=[...new Set([todayKst,...(data[3]||[]),...allTrips.map(t=>kstDay(t.started_at))])].sort().reverse()
 let selDate=todayKst,trips=LIVE_MODE?allTrips.filter(t=>kstDay(t.started_at)===selDate):allTrips
 const colors=['#286ef2','#04ae8b','#f49c19','#b570ee','#ee628b','#00a5c8','#8656ec','#f16a37']
 const sum=fn=>trips.reduce((a,t)=>a+fn(t),0),km=t=>+(t.distance_m/1000).toFixed(2)
 let total=(sum(t=>t.distance_m)/1000).toFixed(1)
-const time=t=>new Date(Date.parse(t)+32400000).toISOString().slice(11,16),clock=s=>[Math.floor(s/60),Math.floor(s%60)].map(x=>String(x).padStart(2,'0')).join(':'),dur=s=>Math.floor(s/3600)?Math.floor(s/3600)+'시간 '+Math.floor(s/60%60)+'분':clock(s),pt=p=>[p.latitude,p.longitude],coords=t=>t.route.map(pt)
+const time=t=>new Date(Date.parse(t)+32400000).toISOString().slice(11,16),clock=s=>[Math.floor(s/60),Math.floor(s%60)].map(x=>String(x).padStart(2,'0')).join(':'),dur=s=>Math.floor(s/3600)?Math.floor(s/3600)+'시간 '+Math.floor(s/60%60)+'분':clock(s),pt=p=>[p.latitude,p.longitude]
+const coords=t=>{const pts=t.route.filter(p=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&(!LIVE_MODE||(p.latitude>=32&&p.latitude<=40&&p.longitude>=124&&p.longitude<=132)));return (pts.length?pts:t.route).map(pt)}
 const selectDate=()=>LIVE_MODE?`<select aria-label="주행 날짜" id="datePick">${allDates.map(d=>`<option value="${d}" ${d===selDate?'selected':''}>${d}${d===todayKst?' (오늘)':''}</option>`).join('')}</select>`:''
 const selectTrip=()=>`<select aria-label="주행 세션" id="pick">${trips.map((t,i)=>`<option value="${i}" ${i===sel?'selected':''}>세션 ${i+1}  ·  ${time(t.started_at)} – ${time(t.ended_at)}  ·  ${km(t)} km</option>`).join('')}</select>`
 const heading=(name,extra='')=>`<div class="split title"><div><div class="kicker">SUNNYPILOT &nbsp; / &nbsp; ${LIVE_MODE?selDate:'2026.12.19'}</div><h2>${name}</h2></div><div class="row">${selectDate()}${extra}</div></div>`
@@ -38,7 +39,7 @@ async function setDate(d){
  selDate=d
  const rows=LIVE_MODE?await dayTrips(d).catch(()=>[]):null
  if(selDate!==d)return
- trips=LIVE_MODE?rows.map(e=>e?.data||e).filter(t=>t?.route?.length).reverse():allTrips
+ trips=LIVE_MODE?rows.map(e=>e?.data||e).filter(t=>t?.route?.length).sort((a,b)=>Date.parse(a.started_at)-Date.parse(b.started_at)):allTrips
  total=(sum(t=>t.distance_m)/1000).toFixed(1);sel=Math.max(0,trips.length-1)
  overview();update();if(page)go(page)
 }
@@ -208,9 +209,12 @@ function studio(highlight){
  if(!trips.length){$('#studio').innerHTML=heading('리플레이 스튜디오')+'<div class="panel glass" style="padding:36px;text-align:center">수신된 주행 세션이 없습니다.</div>';return}
  const t=trips[sel]||trips[0],id=t.id.slice(0,8),m=idx[id]||{parts:[]},duration=t.duration_s||60
  const start=Date.parse(t.started_at),at=p=>(Date.parse(p.timestamp)-start)/1000
- const parts=m.parts?.length
+ let parts=m.parts?.length
   ?m.parts.map(i=>({i,sec:(Date.parse(t.started_at.slice(0,11)+(m.starts?.[i]||'00:00:00')+'+09:00')-start)/1000}))
   :Array.from({length:Math.max(1,Math.ceil(duration/60))},(_,i)=>({i,sec:i*60}))
+ if(LIVE_MODE||parts.some((p,k)=>!Number.isFinite(p.sec)||p.sec<-5||p.sec>duration+120||(k>0&&p.sec<=parts[k-1].sec))){
+  parts=Array.from({length:Math.max(1,Math.ceil(duration/60))},(_,i)=>({i,sec:i*60}))
+ }
  const list=(events[t.id]||[]).map(e=>({...e,pos:(parts[Math.floor(e.sec/120)]?.sec??0)+e.sec%120}))
  const moment=m.jump?parts.find(p=>p.i===m.jump[0]).sec+m.jump[1]:0
  let sec=highlight?moment:0,playing=false,rate=1,key='',last=0,frame=0,alive=true
