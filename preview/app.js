@@ -3,7 +3,7 @@ import {mountHUD} from './hud.js'
 import {setupNav} from './motion.js'
 import marks from './brand.js'
 document.querySelectorAll('[data-brand]').forEach(el=>el.src=marks[el.dataset.brand])
-import {vehicle} from './vehicle.js?v=20261221-5'
+import {vehicle} from './vehicle.js?v=20261221-8'
 const $=s=>document.querySelector(s), icon=n=>'<i data-lucide="'+n+'"></i>',icons=()=>lucide.createIcons()
 const names=['차량','여정','리플레이','인사이트','진단'],symbols=['car-front','route','clapperboard','chart-no-axes-combined','activity']
 const pages=[...document.querySelectorAll('section')],dialog=$('dialog')
@@ -24,7 +24,7 @@ const heading=(name,extra='')=>`<div class="split title"><div><div class="kicker
 const rows=obj=>Object.entries(obj).map(([k,v])=>`<div class="data split"><span>${k}</span><b>${v}</b></div>`).join('')
 const panel=(title,html)=>`<div class="panel glass"><h3>${title}</h3>${html}</div>`
 let sel=LIVE_MODE?Math.max(0,trips.length-1):Math.min(6,Math.max(0,trips.length-1)),page=0,model,map,clean=()=>{}
-const state={light:true,drive:false,speed:0,net:'cell4G'},doors={FL:'운전석',FR:'조수석',RL:'뒷좌석 왼쪽',RR:'뒷좌석 오른쪽',boot:'트렁크'}
+const state={light:true,drive:false,speed:0,net:'cell4G',spin:!matchMedia('(prefers-reduced-motion: reduce)').matches},doors={FL:'운전석',FR:'조수석',RL:'뒷좌석 왼쪽',RR:'뒷좌석 오른쪽',boot:'트렁크'}
 const opened=()=>Object.keys(doors).filter(k=>state[k]),volts=()=>state.drive?14.32:12.64
 vehicle($('#car'),state).then(m=>model=m).catch(e=>{$('#car').textContent='WebGL 2를 사용할 수 없습니다. 브라우저의 그래픽 가속을 확인하세요.';console.error(e)})
 const theme=()=>{$('#theme').innerHTML=icon(document.documentElement.classList.contains('dark')?'sun':'moon');icons()}
