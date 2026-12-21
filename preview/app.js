@@ -22,7 +22,8 @@ const data=LIVE_MODE
  :await Promise.all(['today-trips','today-events','index'].map(k=>fetch((HA_DEV?ARCHIVE+'index/':'')+k+'.json').then(r=>r.ok?r.json():(k==='today-trips'?[]:{})).catch(()=>k==='today-trips'?[]:{})))
 const allTrips=(Array.isArray(data[0])?data[0]:[]).map(e=>e?.data||e).filter(t=>t&&t.started_at&&Array.isArray(t.route)&&t.route.length).sort((a,b)=>Date.parse(a.started_at)-Date.parse(b.started_at)),events=data[1]||{},idx=data[2]||{}
 const kstDay=t=>new Date(Date.parse(t)+32400000).toISOString().slice(0,10),todayKst=new Date(Date.now()+32400000).toISOString().slice(0,10)
-const allDates=[...new Set([todayKst,...(data[3]||[]),...allTrips.map(t=>kstDay(t.started_at))])].sort().reverse()
+const tripDates=new Set([...(data[3]||[]),...allTrips.map(t=>kstDay(t.started_at))])
+const allDates=[...new Set([todayKst,...tripDates])].sort().reverse()
 let selDate=todayKst,trips=LIVE_MODE?allTrips.filter(t=>kstDay(t.started_at)===selDate):allTrips
 const colors=['#286ef2','#04ae8b','#f49c19','#b570ee','#ee628b','#00a5c8','#8656ec','#f16a37']
 const sum=fn=>trips.reduce((a,t)=>a+fn(t),0),km=t=>+(t.distance_m/1000).toFixed(2)
@@ -42,7 +43,7 @@ const coords=t=>{
  const bwd=[];let cur=src[anchor];for(let i=anchor-1;i>=0;i--)if(ok(src[i],cur)){bwd.push(src[i]);cur=src[i]}
  return [...bwd.reverse(),...fwd].map(pt)
 }
-const selectDate=()=>LIVE_MODE?`<select aria-label="주행 날짜" id="datePick">${allDates.map(d=>`<option value="${d}" ${d===selDate?'selected':''}>${d}${d===todayKst?' (오늘)':''}</option>`).join('')}</select>`:''
+const selectDate=()=>LIVE_MODE?`<button type="button" class="dateTrigger" id="datePick" aria-label="주행 날짜" aria-expanded="false">${icon('calendar')}<span>${selDate.replaceAll('-','.')}${selDate===todayKst?' (오늘)':''}</span>${icon('chevron-down')}</button>`:''
 const selectTrip=()=>`<select aria-label="주행 세션" id="pick">${trips.map((t,i)=>`<option value="${i}" ${i===sel?'selected':''}>세션 ${i+1}  ·  ${time(t.started_at)} – ${time(t.ended_at)}  ·  ${km(t)} km</option>`).join('')}</select>`
 const heading=(name,extra='')=>`<div class="split title"><div><div class="kicker">SUNNYPILOT &nbsp; / &nbsp; ${LIVE_MODE?selDate:'2026.12.19'}</div><h2>${name}</h2></div><div class="row">${selectDate()}${extra}</div></div>`
 const rows=obj=>Object.entries(obj).map(([k,v])=>`<div class="data split"><span>${k}</span><b>${v}</b></div>`).join('')
@@ -157,8 +158,52 @@ function overview(){
  const miniHost=$('#miniMap'),observer=new ResizeObserver(()=>{if(miniHost.clientWidth){mini.invalidateSize();mini.fitBounds(trips.flatMap(coords),{paddingTopLeft:[48,14],paddingBottomRight:[13,16]})}});observer.observe(miniHost);clearMini=()=>{observer.disconnect();mini.remove()}
  $('#feature').onclick=()=>{go(2,!!idx[ft.id?.slice(0,8)]?.jump)}
 }
+let calEl=null,calMonth=selDate.slice(0,7)
+function closeCalendar(){
+ if(calEl){calEl.remove();calEl=null}
+ const btn=$('#datePick');if(btn)btn.setAttribute('aria-expanded','false')
+}
+function openCalendar(trigger){
+ if(calEl){closeCalendar();return}
+ calMonth=selDate.slice(0,7)
+ calEl=document.createElement('div');calEl.id='calPop';calEl.setAttribute('role','dialog');calEl.setAttribute('aria-label','주행 날짜 캘린더')
+ document.body.appendChild(calEl)
+ trigger.setAttribute('aria-expanded','true')
+ const render=()=>{
+  if(!calEl)return
+  const [yr,mo]=calMonth.split('-').map(Number)
+  const firstDow=new Date(yr,mo-1,1).getDay(),daysInMo=new Date(yr,mo,0).getDate()
+  let cells=''
+  for(let i=0;i<firstDow;i++)cells+='<span></span>'
+  for(let d=1;d<=daysInMo;d++){
+   const ds=`${yr}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`
+   const dow=(firstDow+d-1)%7,hasTrip=tripDates.has(ds),isSel=ds===selDate,isToday=ds===todayKst
+   const cls=['calDay',dow===0?'sun':dow===6?'sat':'',hasTrip?'hasTrip':'muted',isToday?'today':'',isSel?'selected':''].filter(Boolean).join(' ')
+   cells+=`<button type="button" class="${cls}" data-cal="${ds}"><span>${d}</span>${hasTrip?'<i class="calDot"></i>':''}</button>`
+  }
+  calEl.innerHTML=`<div class="calHead"><button type="button" class="calNav" data-m="-1" aria-label="이전 달">${icon('chevron-left')}</button><span class="calTitle">${yr}년 ${mo}월</span><button type="button" class="calNav" data-m="1" aria-label="다음 달">${icon('chevron-right')}</button></div><div class="calWeek"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div><div class="calGrid">${cells}</div><div class="calFoot"><span class="calLegend"><i class="calDot"></i>주행 기록 있음</span><button type="button" class="calTodayBtn" data-cal="${todayKst}">오늘</button></div>`
+  icons()
+  calEl.querySelectorAll('.calNav').forEach(b=>b.onclick=ev=>{
+   ev.stopPropagation()
+   const dt=new Date(yr,mo-1+Number(b.dataset.m),1)
+   calMonth=`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}`;render()
+  })
+  calEl.querySelectorAll('[data-cal]').forEach(b=>b.onclick=ev=>{
+   ev.stopPropagation();const picked=b.dataset.cal;closeCalendar();if(picked&&picked!==selDate)setDate(picked)
+  })
+ }
+ render()
+ const r=trigger.getBoundingClientRect(),w=Math.min(308,window.innerWidth-24)
+ calEl.style.left=Math.max(12,Math.min(r.right-w,window.innerWidth-w-12))+'px'
+ calEl.style.top=Math.min(r.bottom+8,window.innerHeight-340)+'px'
+}
+document.addEventListener('click',e=>{
+ if(calEl&&!calEl.contains(e.target)&&!e.target.closest('#datePick'))closeCalendar()
+})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&calEl)closeCalendar()})
 function go(n,highlight=n===2&&page===0){
  const enter=page!==n
+ closeCalendar()
  clean();clean=()=>{};map?.remove();map=null
  if(page!==0)pages[page].replaceChildren()
  page=n
@@ -168,7 +213,7 @@ function go(n,highlight=n===2&&page===0){
  if(n===2)studio(highlight)
  if(n===3)stats()
  if(n===4)health()
- if($('#datePick'))$('#datePick').onchange=e=>setDate(e.target.value)
+ if($('#datePick'))$('#datePick').onclick=e=>{e.stopPropagation();openCalendar(e.currentTarget)}
  glide(pages[n],enter);window.scrollTo(0,0);icons()
 }
 document.addEventListener('click',e=>{let el=e.target.closest('[data-go]');if(el)go(+el.dataset.go)})

@@ -44,3 +44,47 @@ html.dark .rlineText{background:rgba(255,255,255,.12);color:#f1f5f9}
   nav{top:auto;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);flex-direction:row}
   main{padding-left:3%;padding-bottom:110px}
 }
+
+.dateTrigger{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:999px;font-size:13px;font-weight:650;cursor:pointer;background:linear-gradient(135deg,rgba(255,255,255,.55),rgba(255,255,255,.25));border:1px solid rgba(255,255,255,.6);box-shadow:inset 0 1px 1px rgba(255,255,255,.7),0 6px 18px rgba(18,44,82,.08);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);color:var(--ink,#0f172a);transition:transform .16s ease,box-shadow .16s ease}
+.dateTrigger:hover{transform:translateY(-1px)}
+.dateTrigger svg.lucide{width:15px;height:15px;opacity:.82}
+html.dark .dateTrigger{background:linear-gradient(135deg,rgba(30,48,78,.68),rgba(18,30,52,.45));border-color:rgba(170,210,255,.22);box-shadow:inset 0 1px 1px rgba(255,255,255,.14),0 8px 20px rgba(0,0,0,.35);color:#f1f5f9}
+
+#calPop{position:fixed;z-index:1200;width:min(308px,calc(100vw - 24px));padding:14px;border-radius:22px;background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(240,247,255,.68));border:1px solid rgba(255,255,255,.78);box-shadow:inset 0 1px 1.5px rgba(255,255,255,.85),0 22px 48px rgba(15,35,68,.22);backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);color:var(--ink,#0f172a);animation:calIn .16s cubic-bezier(.22,1,.36,1)}
+html.dark #calPop{background:linear-gradient(145deg,rgba(18,30,52,.86),rgba(10,18,34,.78));border-color:rgba(160,205,255,.22);box-shadow:inset 0 1px 1px rgba(255,255,255,.16),0 24px 54px rgba(0,0,0,.55);color:#f1f5f9}
+@keyframes calIn{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+.calHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding:0 2px}
+.calTitle{font-size:14px;font-weight:750;letter-spacing:-.01em}
+.calNav{width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;border:0;background:rgba(15,23,42,.06);color:inherit;cursor:pointer;transition:background .15s}
+.calNav:hover{background:rgba(40,110,242,.15)}
+html.dark .calNav{background:rgba(255,255,255,.08)}
+html.dark .calNav:hover{background:rgba(96,165,250,.22)}
+.calNav svg.lucide{width:15px;height:15px}
+
+.calWeek,.calGrid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.calWeek{margin-bottom:6px;font-size:11px;font-weight:650;opacity:.62}
+.calWeek span:first-child{color:#e11d48}
+.calWeek span:last-child{color:#2563eb}
+html.dark .calWeek span:first-child{color:#fb7185}
+html.dark .calWeek span:last-child{color:#60a5fa}
+
+.calDay{position:relative;height:38px;border-radius:12px;border:1px solid transparent;background:transparent;color:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;transition:background .14s,transform .12s,border-color .14s}
+.calDay:hover{background:rgba(40,110,242,.11)}
+html.dark .calDay:hover{background:rgba(96,165,250,.16)}
+.calDay.sun{color:#e11d48}
+.calDay.sat{color:#2563eb}
+html.dark .calDay.sun{color:#fb7185}
+html.dark .calDay.sat{color:#60a5fa}
+.calDay.muted{opacity:.48;font-weight:500}
+.calDay.today{border-color:rgba(40,110,242,.45)}
+html.dark .calDay.today{border-color:rgba(96,165,250,.5)}
+.calDay.selected{background:linear-gradient(135deg,#286ef2,#1957d6)!important;color:#fff!important;border-color:transparent!important;box-shadow:0 6px 16px rgba(40,110,242,.38);font-weight:750}
+.calDot{width:5px;height:5px;border-radius:50%;background:#286ef2;display:block}
+html.dark .calDot{background:#60a5fa}
+.calDay.selected .calDot{background:#fff}
+.calFoot{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding-top:8px;border-top:1px solid rgba(15,23,42,.08);font-size:11px;opacity:.78}
+html.dark .calFoot{border-top-color:rgba(255,255,255,.1)}
+.calLegend{display:inline-flex;align-items:center;gap:5px}
+.calTodayBtn{border:0;background:transparent;color:#286ef2;font-weight:700;font-size:11.5px;cursor:pointer;padding:2px 6px;border-radius:8px}
+html.dark .calTodayBtn{color:#60a5fa}
