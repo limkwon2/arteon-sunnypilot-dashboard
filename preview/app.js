@@ -200,11 +200,12 @@ function journey(){
  makeMap('atlas')
  map.fitBounds(trips.flatMap(coords),{padding:[35,35],animate:false})
  const paths=trips.map((t,i)=>L.polyline(coords(t),{color:colors[i%colors.length],weight:5}).bindTooltip('세션 '+(i+1)).addTo(map).on('click',()=>focus(i)))
- trips.forEach((t,i)=>pin(coords(t).at(-1),i===7?'P':i+1,colors[i]).on('click',()=>focus(i)))
+ const pins=trips.map((t,i)=>pin(coords(t).at(-1),i===7?'P':i+1,colors[i%colors.length]).on('click',()=>focus(i)))
  function focus(i,all=false,park=false){
  sel=i
  const t=trips[i],end=coords(t).at(-1),[y,x]=end
  paths.forEach((l,k)=>l.setStyle({opacity:all||k===i?.95:.22}));paths[i].bringToFront()
+ pins.forEach((m,k)=>{m.setOpacity(all||k===i?1:.22);m.setZIndexOffset(k===i?1000:0)})
  if(park)map.setView(end,17);else map.fitBounds(all?trips.flatMap(coords):coords(t),{padding:[35,35],maxZoom:18,animate:false})
  document.querySelectorAll('[data-trip]').forEach((b,k)=>b.classList.toggle('selected',k===i))
  $('#detail').innerHTML=`<div class="split wrap"><h3>세션 ${i+1} · ${km(t)} km</h3><button class="primary" data-go="2">${icon('play')} 리플레이</button></div>
