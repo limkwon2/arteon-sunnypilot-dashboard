@@ -143,7 +143,7 @@ export async function vehicle(host,state){
  controls.minAzimuthAngle=state.drive?-Infinity:Math.atan2(-.86,-.72)
  controls.maxAzimuthAngle=state.drive?Infinity:Math.atan2(-.86,-.72)
  if(state.drive){stage.rotation.y=0;state.spin=false}
- if(!state.drive&&state.spin&&!entering){stage.rotation.y+=dt*.143;dirty=true}
+ if(!state.drive&&state.spin&&!entering){stage.rotation.y+=dt*.072;dirty=true}
  disk.visible=!state.drive
  if(entering){
    if(state.drive||state.FL||state.FR||state.RL||state.RR||state.boot)arrive()
