@@ -67,7 +67,7 @@ function update(){
  $('#dayKm').textContent=(LIVE_MODE?'실시간  +':'12.19  +')+total+' km'
  if(NO_MOCK){
   const loc=$('.local');if(loc)loc.textContent=LIVE_MODE?'LIVE · ONLINE':'2026.12.19 DEV'
-  const fuelBtn=$('aside button:nth-child(1)');if(fuelBtn){const b=fuelBtn.querySelector('b');const sm=fuelBtn.querySelector('span>small');if(b)b.innerHTML=(LIVE_MODE&&liveState?.values?.fuel_level_pct!=null?Math.round(liveState.values.fuel_level_pct):'—')+'<small>%</small>';if(sm)sm.textContent=(LIVE_MODE&&liveState?.values?.fuel_level_pct!=null?'디젤 66 L':'미수신 · 디젤 66 L')}
+  const fuelBtn=$('aside button:nth-child(1)');if(fuelBtn){const fp=liveState?.values?.fuel_level_pct,fl=liveState?.values?.fuel_liters,b=fuelBtn.querySelector('b'),sm=fuelBtn.querySelector('span>small'),ring=fuelBtn.querySelector('.ring circle:nth-child(2)');if(b)b.innerHTML=(LIVE_MODE&&fp!=null?Math.round(fp):'—')+'<small>%</small>';if(sm)sm.textContent=LIVE_MODE&&fp!=null?(fl!=null?`${Number(fl).toFixed(1)} / 66 L · 디젤`:'디젤 66 L'):'미수신 · 디젤 66 L';if(ring)ring.setAttribute('stroke-dasharray',LIVE_MODE&&fp!=null?`${(Math.max(0,Math.min(100,fp))*2.764).toFixed(1)} 277`:'0 277')}
   const odoBtn=$('aside button:nth-child(3)');if(odoBtn){const b=odoBtn.querySelector('b');if(b)b.innerHTML=(LIVE_MODE&&liveState?.values?.odometer_km!=null?Math.round(liveState.values.odometer_km).toLocaleString():'—')+'<small>km</small>'}
   if(HA_DEV){const netBtn=$('#net');if(netBtn)netBtn.innerHTML='<i class="dot" style="background:#94a3b8"></i>오프라인 <span>기록</span>'}
  }
