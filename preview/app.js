@@ -28,7 +28,20 @@ const colors=['#286ef2','#04ae8b','#f49c19','#b570ee','#ee628b','#00a5c8','#8656
 const sum=fn=>trips.reduce((a,t)=>a+fn(t),0),km=t=>+(t.distance_m/1000).toFixed(2)
 let total=(sum(t=>t.distance_m)/1000).toFixed(1)
 const time=t=>new Date(Date.parse(t)+32400000).toISOString().slice(11,16),clock=s=>[Math.floor(s/60),Math.floor(s%60)].map(x=>String(x).padStart(2,'0')).join(':'),dur=s=>Math.floor(s/3600)?Math.floor(s/3600)+'시간 '+Math.floor(s/60%60)+'분':clock(s),pt=p=>[p.latitude,p.longitude]
-const coords=t=>{const pts=t.route.filter(p=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&(!LIVE_MODE||(p.latitude>=32&&p.latitude<=40&&p.longitude>=124&&p.longitude<=132)));return (pts.length?pts:t.route).map(pt)}
+const coords=t=>{
+ const raw=t.route.filter(p=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&(!LIVE_MODE||(p.latitude>=32&&p.latitude<=40&&p.longitude>=124&&p.longitude<=132)))
+ const src=raw.length?raw:t.route
+ if(!LIVE_MODE||src.length<2)return src.map(pt)
+ const anchor=Math.max(0,src.findIndex(p=>(p.speed_kph||0)>=5))
+ const ok=(a,b)=>{
+  const dx=(b.latitude-a.latitude)*111320,dy=(b.longitude-a.longitude)*91000,d=Math.hypot(dx,dy)
+  const dt=Math.max(.8,Math.abs(Date.parse(b.timestamp)-Date.parse(a.timestamp))/1000||1),v=Math.max(a.speed_kph||0,b.speed_kph||0)/3.6
+  return d<=(v<.8?15:Math.max(30,(v*1.8+12)*dt))
+ }
+ const fwd=[src[anchor]];for(let i=anchor+1;i<src.length;i++)if(ok(fwd.at(-1),src[i]))fwd.push(src[i])
+ const bwd=[];let cur=src[anchor];for(let i=anchor-1;i>=0;i--)if(ok(src[i],cur)){bwd.push(src[i]);cur=src[i]}
+ return [...bwd.reverse(),...fwd].map(pt)
+}
 const selectDate=()=>LIVE_MODE?`<select aria-label="주행 날짜" id="datePick">${allDates.map(d=>`<option value="${d}" ${d===selDate?'selected':''}>${d}${d===todayKst?' (오늘)':''}</option>`).join('')}</select>`:''
 const selectTrip=()=>`<select aria-label="주행 세션" id="pick">${trips.map((t,i)=>`<option value="${i}" ${i===sel?'selected':''}>세션 ${i+1}  ·  ${time(t.started_at)} – ${time(t.ended_at)}  ·  ${km(t)} km</option>`).join('')}</select>`
 const heading=(name,extra='')=>`<div class="split title"><div><div class="kicker">SUNNYPILOT &nbsp; / &nbsp; ${LIVE_MODE?selDate:'2026.12.19'}</div><h2>${name}</h2></div><div class="row">${selectDate()}${extra}</div></div>`
