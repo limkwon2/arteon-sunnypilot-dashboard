@@ -11,7 +11,7 @@ export async function vehicle(host,state){
  renderer.toneMapping=T.ACESFilmicToneMapping
  renderer.toneMappingExposure=1.04
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(25,1,.05,100)
- const carLoad=new GLTFLoader().loadAsync('arteon-lite.glb').catch(()=>new GLTFLoader().loadAsync('car.glb'))
+ const carLoad=new GLTFLoader().loadAsync('arteon-lite.glb?v=20261221-9').catch(()=>new GLTFLoader().loadAsync('car.glb'))
  const pm=new T.PMREMGenerator(renderer)
  try{
  const env=await new RGBELoader().loadAsync(hdri)
@@ -85,8 +85,8 @@ export async function vehicle(host,state){
  if(m.isMeshPhysicalMaterial){m.clearcoat=1;m.clearcoatRoughness=.09}
  }
  if(/^MONTEVIDEO_20_(FL|FR|RL|RR)_/.test(name))wheels.push(o)
- const part=name.match(/^(?:EXT|INT)_(?:DOOR_(FL|FR|RL|RR)|TRUNK_LID)_/)
- if(part)panels.push({o,k:part[1]||'boot',q:o.quaternion.clone(),a:0})
+ const part=name.match(/^(?:EXT|INT)_(?:DOOR_(FL|FR|RL|RR)|TRUNK_LID|BACK_SHELF)_/)
+ if(part)panels.push({o,k:part[1]||(name.includes('BACK_SHELF')?'shelf':'boot'),q:o.quaternion.clone(),a:0})
  if(o.material?.name.match(/^Glow_(DRL|Red)/))lamps.push(o.material)
  })
  const canvas=renderer.domElement
@@ -140,7 +140,7 @@ export async function vehicle(host,state){
  function draw(now){
  requestAnimationFrame(draw)
  if(!visible||document.hidden||!host.clientWidth||now-last<(entering?15:30))return
- if(!dirty&&!entering&&!state.drive&&!state.spin&&!panels.some(p=>p.a!==(state[p.k]?(p.k==='boot'?-1:p.k.endsWith('L')?-.98:.98):0)))return
+ if(!dirty&&!entering&&!state.drive&&!state.spin&&!panels.some(p=>p.a!==(p.k==='shelf'?(state.boot?-.68:0):state[p.k]?(p.k==='boot'?-1:p.k.endsWith('L')?-.98:.98):0)))return
  const dt=Math.min(.06,(now-last)/1000);last=now
  controls.minAzimuthAngle=state.drive?-Infinity:Math.atan2(-.86,-.72)
  controls.maxAzimuthAngle=state.drive?Infinity:Math.atan2(-.86,-.72)
@@ -166,10 +166,10 @@ export async function vehicle(host,state){
  strokes.position.z=(strokes.position.z+delta)%2.05
  dirty=true}
  for(const p of panels){
- const target=state[p.k]?(p.k==='boot'?-1:p.k.endsWith('L')?-.98:.98):0
+ const target=p.k==='shelf'?(state.boot?-.68:0):state[p.k]?(p.k==='boot'?-1:p.k.endsWith('L')?-.98:.98):0
  if(p.a!==target){
  p.a=Math.abs(target-p.a)<.005?target:T.MathUtils.lerp(p.a,target,Math.min(1,dt*10))
- p.o.quaternion.copy(p.q);if(p.k==='boot')p.o.rotateX(p.a);else p.o.rotateY(p.a)
+ p.o.quaternion.copy(p.q);if(p.k==='boot'||p.k==='shelf')p.o.rotateX(p.a);else p.o.rotateY(p.a)
  dirty=true
  }}
  if(dirty){

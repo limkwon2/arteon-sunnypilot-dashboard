@@ -3,7 +3,7 @@ import {mountHUD} from './hud.js'
 import {setupNav} from './motion.js'
 import marks from './brand.js'
 document.querySelectorAll('[data-brand]').forEach(el=>el.src=marks[el.dataset.brand])
-import {vehicle} from './vehicle.js?v=20261221-8'
+import {vehicle} from './vehicle.js?v=20261221-9'
 const $=s=>document.querySelector(s), icon=n=>'<i data-lucide="'+n+'"></i>',icons=()=>lucide.createIcons()
 const names=['차량','여정','리플레이','인사이트','진단'],symbols=['car-front','route','clapperboard','chart-no-axes-combined','activity']
 const pages=[...document.querySelectorAll('section')],dialog=$('dialog')
