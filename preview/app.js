@@ -85,7 +85,7 @@ function update(){
  }
  model?.update()
  icons()
- if(page===4)health()
+ if(page===4)live()
 }
 function popup(title,html){
  dialog.innerHTML=`<div class="split"><h3>${title}</h3><button aria-label="닫기" id="close">${icon('x')}</button></div>${html}`
@@ -397,7 +397,22 @@ function terminal(){
 }
 function live(){
  if(page!==4)return
- if(NO_MOCK){sensors.forEach(([,k])=>$('#'+k).textContent='—');instruments();return}
+ if(HA_DEV){sensors.forEach(([,k])=>$('#'+k).textContent='—');instruments();return}
+ if(LIVE_MODE){
+  const v=liveState?.values||{},on=!!liveState?.online,fmt=(val,d=0)=>val!=null?Number(val).toFixed(d):'—'
+  const mapVals={
+   speed:fmt(v.speed_kph,1),rpm:fmt(v.engine_rpm,0),
+   boost_bar:v.boost_abs_bar!=null?Math.max(0,Number(v.boost_abs_bar)-1).toFixed(2):'—',
+   gear:on?(v.gear??(state.drive?'D':'P')):'—',
+   coolant_c:fmt(v.coolant_temp_c,0),oil_c:fmt(v.engine_oil_temp_c,0),dsg_c:fmt(v.dsg_oil_temp_c,0),
+   lat_g:fmt(v.lat_g,2),lon_g:fmt(v.lon_g,2),dpf:fmt(v.dpf_since_regen_km,0),
+   load_pct:fmt(v.engine_load_pct,0),pedal_pct:fmt(v.pedal_pct,0),torque_nm:fmt(v.engine_torque_nm,0),
+   intake_c:fmt(v.intake_temp_c,0),fuel_lph:fmt(v.fuel_rate_lph,1)
+  }
+  sensors.forEach(([,k])=>{const el=$('#'+k);if(el)el.textContent=mapVals[k]??'—'})
+  instruments()
+  return
+ }
  const f=Math.sin(Date.now()/2100),s=state.drive
  const vals=[s?(78+f*3).toFixed(1):0,s?Math.round(1580+f*95):0,s?(.32+f*.08).toFixed(2):0,s?'D7':'P',90,94,86,s?(f*.05).toFixed(2):0,s?(-f*.07).toFixed(2):0,342,s?36:0,s?12:0,s?165:0,24,s?(4.8+f*.6).toFixed(1):0]
  sensors.forEach(([,k],i)=>$('#'+k).textContent=vals[i]);instruments()
@@ -443,7 +458,14 @@ async function pollLive(){
  }catch{}
  syncLiveWeather()
 }
-if(LIVE_MODE){pollLive();setInterval(pollLive,10000)}
+if(LIVE_MODE){
+ pollLive()
+ let tickCount=0
+ setInterval(()=>{
+  tickCount++
+  if(page===4||tickCount%3===0)pollLive()
+ },3000)
+}
 setInterval(()=>{
  live()
  if(NO_MOCK)return
