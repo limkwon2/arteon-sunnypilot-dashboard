@@ -1,4 +1,4 @@
-import {weather} from './weather.js'
+import {weather} from './weather.js?v=20261221-7'
 import {mountHUD} from './hud.js'
 import {setupNav} from './motion.js'
 import marks from './brand.js'
@@ -27,7 +27,10 @@ let sel=LIVE_MODE?Math.max(0,trips.length-1):Math.min(6,Math.max(0,trips.length-
 const state={light:true,drive:false,speed:0,net:'cell4G'},doors={FL:'운전석',FR:'조수석',RL:'뒷좌석 왼쪽',RR:'뒷좌석 오른쪽',boot:'트렁크'}
 const opened=()=>Object.keys(doors).filter(k=>state[k]),volts=()=>state.drive?14.32:12.64
 vehicle($('#car'),state).then(m=>model=m).catch(e=>{$('#car').textContent='WebGL 2를 사용할 수 없습니다. 브라우저의 그래픽 가속을 확인하세요.';console.error(e)})
-weather(state,()=>model?.update(),icon,icons)
+const theme=()=>{$('#theme').innerHTML=icon(document.documentElement.classList.contains('dark')?'sun':'moon');icons()}
+let manualTheme=false
+const applyAutoTheme=night=>{if(manualTheme)return;document.documentElement.classList.toggle('dark',!!night);theme()}
+const weatherCtrl=weather(state,()=>model?.update(),icon,icons,{live:LIVE_MODE,onAutoTheme:applyAutoTheme})
 function spinUI(){
  if(state.drive)state.spin=false
  const el=$('#spin')
@@ -40,9 +43,8 @@ function spinUI(){
 $('#spin').onclick=()=>{state.spin=!state.spin;spinUI();model?.update()}
 $('#car').addEventListener('spinchange',spinUI)
 $('#reset').onclick=()=>model?.home()
-const theme=()=>{$('#theme').innerHTML=icon(document.documentElement.classList.contains('dark')?'sun':'moon');icons()}
 document.documentElement.classList.toggle('dark',localStorage.theme==='dark')
-$('#theme').onclick=()=>{localStorage.theme=document.documentElement.classList.toggle('dark')?'dark':'light';theme()}
+$('#theme').onclick=()=>{manualTheme=true;localStorage.theme=document.documentElement.classList.toggle('dark')?'dark':'light';theme()}
 const amps=[40,38,41,35,34,37,28,32,30,31,22,24,21,25,20,27,25,29,22,19,22,15,20,17,19,16]
 $('#pilot').onclick=()=>{state.op=!state.op;update()}
 function update(){
@@ -375,6 +377,30 @@ function live(){
  const vals=[s?(78+f*3).toFixed(1):0,s?Math.round(1580+f*95):0,s?(.32+f*.08).toFixed(2):0,s?'D7':'P',90,94,86,s?(f*.05).toFixed(2):0,s?(-f*.07).toFixed(2):0,342,s?36:0,s?12:0,s?165:0,24,s?(4.8+f*.6).toFixed(1):0]
  sensors.forEach(([,k],i)=>$('#'+k).textContent=vals[i]);instruments()
 }
+let lastWeatherFetch=0,cachedWeather=null
+async function syncLiveWeather(){
+ if(!LIVE_MODE)return
+ const v=liveState?.values||{},lastPt=trips.at(-1)?.route?.at(-1)
+ const lat=v.latitude??lastPt?.latitude,lon=v.longitude??lastPt?.longitude
+ if(lat==null||lon==null)return
+ const now=Date.now()
+ if(!cachedWeather||now-lastWeatherFetch>600000){
+  try{
+   const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,is_day&timezone=auto`)
+   if(res.ok){
+    const j=await res.json(),cur=j.current||{},wc=Number(cur.weather_code??0)
+    const mode=[71,73,75,77,85,86].includes(wc)?1:([51,53,55,56,57,61,63,65,66,67,80,81,82,95,96,99].includes(wc)?0:2)
+    cachedWeather={mode,apiTemp:cur.temperature_2m,isNight:cur.is_day===0}
+    lastWeatherFetch=now
+   }
+  }catch{}
+ }
+ const tempC=v.outside_temp_c??cachedWeather?.apiTemp??null
+ if(cachedWeather||tempC!=null){
+  weatherCtrl.setLive({mode:cachedWeather?.mode??2,tempC,isNight:cachedWeather?.isNight??null})
+  $('#weather').title='아테온 주차 위치 실시간 날씨'
+ }
+}
 async function pollLive(){
  if(!LIVE_MODE)return
  try{
@@ -388,6 +414,7 @@ async function pollLive(){
    update()
   }
  }catch{}
+ syncLiveWeather()
 }
 if(LIVE_MODE){pollLive();setInterval(pollLive,10000)}
 setInterval(()=>{

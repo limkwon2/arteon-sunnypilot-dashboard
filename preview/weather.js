@@ -1,16 +1,20 @@
-export function weather(state,refresh,icon,icons){
+export function weather(state,refresh,icon,icons,opts={}){
  const rain=document.querySelector('#rain'),g=rain.getContext('2d'),stage=rain.parentElement
  const button=document.querySelector('#weather'),time=document.querySelector('#sunlight')
  const media=matchMedia('(prefers-reduced-motion: reduce)'),isMobile=matchMedia('(pointer:coarse)').matches||innerWidth<=760
- let mode=0,light=0,w,h,prev=0,frame,garageVisible=true
+ let mode=opts.live?2:0,light=0,w,h,prev=0,frame,garageVisible=true,liveInfo=null
  const dots=Array.from({length:215},()=>[Math.random(),Math.random(),Math.random()])
  const render=()=>{
    const hour=new Date(Date.now()+9*3600000).getUTCHours()
-   state.night=light===2||(!light&&(hour>=18||hour<6))
+   const autoNight=liveInfo?.isNight!=null?liveInfo.isNight:(hour>=18||hour<6)
+   state.night=light===2||(!light&&autoNight)
    stage.classList.toggle('nightScene',state.night)
    stage.dataset.sky=['rain','snow','clear'][mode]
-   button.innerHTML=icon(['cloud-rain','snowflake','sun'][mode])+['비','눈','맑음'][mode]+' · 모의'
+   const wName=['비','눈','맑음'][mode]
+   const tempText=opts.live?(liveInfo?.tempC!=null?`${Math.round(liveInfo.tempC)}°C`:'대기'):'모의'
+   button.innerHTML=icon(['cloud-rain','snowflake','sun'][mode])+`${wName} · ${tempText}`
    time.innerHTML=icon(state.night?'moon':'sun')+(light?['','낮','밤'][light]:'자동')
+   if(opts.live&&!light&&opts.onAutoTheme)opts.onAutoTheme(state.night)
    icons();refresh();restart()
  }
  function draw(t){
@@ -44,7 +48,14 @@ export function weather(state,refresh,icon,icons){
  media.addEventListener('change',restart)
  document.addEventListener('visibilitychange',restart)
  button.onclick=()=>{mode=(mode+1)%3;render()}
- time.onclick=()=>{light=(light+1)%3;render()}
+ time.onclick=()=>{light=(light+1)%3;if(light&&opts.onAutoTheme)opts.onAutoTheme(light===2);render()}
  setInterval(()=>{if(!light)render()},60000)
  render()
+ return {
+   setLive(info){
+     liveInfo=info
+     if(info?.mode!=null)mode=info.mode
+     render()
+   }
+ }
 }
