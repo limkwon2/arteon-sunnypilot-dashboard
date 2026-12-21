@@ -1,8 +1,8 @@
 export function weather(state,refresh,icon,icons){
  const rain=document.querySelector('#rain'),g=rain.getContext('2d'),stage=rain.parentElement
  const button=document.querySelector('#weather'),time=document.querySelector('#sunlight')
- const media=matchMedia('(prefers-reduced-motion: reduce)')
- let mode=0,light=0,w,h,prev=0,frame
+ const media=matchMedia('(prefers-reduced-motion: reduce)'),isMobile=matchMedia('(pointer:coarse)').matches||innerWidth<=760
+ let mode=0,light=0,w,h,prev=0,frame,garageVisible=true
  const dots=Array.from({length:215},()=>[Math.random(),Math.random(),Math.random()])
  const render=()=>{
    const hour=new Date(Date.now()+9*3600000).getUTCHours()
@@ -14,13 +14,14 @@ export function weather(state,refresh,icon,icons){
    icons();refresh();restart()
  }
  function draw(t){
-   if(!w||!h||mode===2||document.hidden)return
+   if(!w||!h||mode===2||document.hidden||!garageVisible)return
    if(!media.matches)frame=requestAnimationFrame(draw)
-   if(t-prev<40&&prev)return
+   if(t-prev<(isMobile?55:40)&&prev)return
    const dt=Math.min(80,t-prev)/1000;prev=t
    g.clearRect(0,0,w,h)
    g.lineCap='round'
-   for(let i=0;i<Math.min(w*.23,dots.length);i++){
+   const count=Math.min(w*(isMobile?.13:.23),dots.length)
+   for(let i=0;i<count;i++){
      const d=dots[i],z=d[2],v=mode?25+32*z:420+470*z
      d[1]=(d[1]+dt*v/h)%1
      d[0]=(1+d[0]+dt*(mode?20*Math.sin(t*.001+i):-v*.21)/w)%1
@@ -39,6 +40,7 @@ export function weather(state,refresh,icon,icons){
    cancelAnimationFrame(frame);prev=0;g.clearRect(0,0,w,h);draw(performance.now())
  }
  new ResizeObserver(()=>{w=rain.width=stage.clientWidth;h=rain.height=stage.clientHeight;restart()}).observe(stage)
+ new IntersectionObserver(([e])=>{garageVisible=e.isIntersecting;if(garageVisible)restart()}).observe(stage)
  media.addEventListener('change',restart)
  document.addEventListener('visibilitychange',restart)
  button.onclick=()=>{mode=(mode+1)%3;render()}
