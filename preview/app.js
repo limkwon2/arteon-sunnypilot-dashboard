@@ -15,15 +15,25 @@ let liveState=null
 const data=LIVE_MODE
  ?[await fetch('../live/trips.json',{cache:'no-store'}).then(r=>r.ok?r.json():[]).catch(()=>[]),{},{}]
  :await Promise.all(['today-trips','today-events','index'].map(k=>fetch(k+'.json').then(r=>r.ok?r.json():(k==='today-trips'?[]:{})).catch(()=>k==='today-trips'?[]:{})))
-const trips=(Array.isArray(data[0])?data[0]:[]).map(e=>e?.data||e).filter(t=>t&&t.started_at&&Array.isArray(t.route)&&t.route.length).reverse(),events=data[1]||{},idx=data[2]||{}
+const allTrips=(Array.isArray(data[0])?data[0]:[]).map(e=>e?.data||e).filter(t=>t&&t.started_at&&Array.isArray(t.route)&&t.route.length).reverse(),events=data[1]||{},idx=data[2]||{}
+const kstDay=t=>new Date(Date.parse(t)+32400000).toISOString().slice(0,10),todayKst=new Date(Date.now()+32400000).toISOString().slice(0,10)
+const allDates=[...new Set([todayKst,...allTrips.map(t=>kstDay(t.started_at))])].sort().reverse()
+let selDate=todayKst,trips=LIVE_MODE?allTrips.filter(t=>kstDay(t.started_at)===selDate):allTrips
 const colors=['#286ef2','#04ae8b','#f49c19','#b570ee','#ee628b','#00a5c8','#8656ec','#f16a37']
-const sum=fn=>trips.reduce((a,t)=>a+fn(t),0),km=t=>+(t.distance_m/1000).toFixed(2),total=(sum(t=>t.distance_m)/1000).toFixed(1)
+const sum=fn=>trips.reduce((a,t)=>a+fn(t),0),km=t=>+(t.distance_m/1000).toFixed(2)
+let total=(sum(t=>t.distance_m)/1000).toFixed(1)
 const time=t=>new Date(Date.parse(t)+32400000).toISOString().slice(11,16),clock=s=>[Math.floor(s/60),Math.floor(s%60)].map(x=>String(x).padStart(2,'0')).join(':'),dur=s=>Math.floor(s/3600)?Math.floor(s/3600)+'시간 '+Math.floor(s/60%60)+'분':clock(s),pt=p=>[p.latitude,p.longitude],coords=t=>t.route.map(pt)
+const selectDate=()=>LIVE_MODE?`<select aria-label="주행 날짜" id="datePick">${allDates.map(d=>`<option value="${d}" ${d===selDate?'selected':''}>${d}${d===todayKst?' (오늘)':''}</option>`).join('')}</select>`:''
 const selectTrip=()=>`<select aria-label="주행 세션" id="pick">${trips.map((t,i)=>`<option value="${i}" ${i===sel?'selected':''}>세션 ${i+1}  ·  ${time(t.started_at)} – ${time(t.ended_at)}  ·  ${km(t)} km</option>`).join('')}</select>`
-const heading=(name,extra='')=>`<div class="split title"><div><div class="kicker">SUNNYPILOT &nbsp; / &nbsp; ${LIVE_MODE?'LIVE ONLINE':'2026.12.19'}</div><h2>${name}</h2></div><div class="row">${extra}</div></div>`
+const heading=(name,extra='')=>`<div class="split title"><div><div class="kicker">SUNNYPILOT &nbsp; / &nbsp; ${LIVE_MODE?selDate:'2026.12.19'}</div><h2>${name}</h2></div><div class="row">${selectDate()}${extra}</div></div>`
 const rows=obj=>Object.entries(obj).map(([k,v])=>`<div class="data split"><span>${k}</span><b>${v}</b></div>`).join('')
 const panel=(title,html)=>`<div class="panel glass"><h3>${title}</h3>${html}</div>`
 let sel=LIVE_MODE?Math.max(0,trips.length-1):Math.min(6,Math.max(0,trips.length-1)),page=0,model,map,clean=()=>{}
+function setDate(d){
+ selDate=d;trips=LIVE_MODE?allTrips.filter(t=>kstDay(t.started_at)===selDate):allTrips
+ total=(sum(t=>t.distance_m)/1000).toFixed(1);sel=Math.max(0,trips.length-1)
+ overview();update();if(page)go(page)
+}
 const state={light:true,drive:false,speed:0,net:'cell4G',spin:!matchMedia('(prefers-reduced-motion: reduce)').matches},doors={FL:'운전석',FR:'조수석',RL:'뒷좌석 왼쪽',RR:'뒷좌석 오른쪽',boot:'트렁크'}
 const opened=()=>Object.keys(doors).filter(k=>state[k]),volts=()=>state.drive?14.32:12.64
 vehicle($('#car'),state).then(m=>model=m).catch(e=>{$('#car').textContent='WebGL 2를 사용할 수 없습니다. 브라우저의 그래픽 가속을 확인하세요.';console.error(e)})
@@ -66,7 +76,7 @@ function update(){
  $('#lights').classList.toggle('active',state.light)
  $('#voltage').innerHTML=LIVE_MODE?(liveState?.values?.aux_voltage!=null?Number(liveState.values.aux_voltage).toFixed(2)+'<small>V</small>':'—<small>V</small>'):HA_DEV?'—<small>V</small>':volts().toFixed(2)+'<small>V</small>'
  $('#voltState').textContent=LIVE_MODE?(liveState?.online?(state.drive?'주행 · 충전 중':'주차 · 온라인'):'오프라인 · 마지막 수신'):HA_DEV?'오프라인 · 미수신':(state.drive?'주행 · 충전 중':'주차 · 대기 중')
- $('#dayKm').textContent=(LIVE_MODE?'실시간  +':'12.19  +')+total+' km'
+ $('#dayKm').textContent=(LIVE_MODE?`${selDate.slice(5).replace('-','.')}  +`:'12.19  +')+total+' km'
  if(NO_MOCK){
   const loc=$('.local');if(loc)loc.textContent=LIVE_MODE?'LIVE · ONLINE':'2026.12.19 DEV'
   const fuelBtn=$('aside button:nth-child(1)');if(fuelBtn){const fp=liveState?.values?.fuel_level_pct,fl=liveState?.values?.fuel_liters,b=fuelBtn.querySelector('b'),sm=fuelBtn.querySelector('span>small'),ring=fuelBtn.querySelector('.ring circle:nth-child(2)');if(b)b.innerHTML=(LIVE_MODE&&fp!=null?Math.round(fp):'—')+'<small>%</small>';if(sm)sm.textContent=LIVE_MODE&&fp!=null?(fl!=null?`${Number(fl).toFixed(1)} / 66 L · 디젤`:'디젤 66 L'):'미수신 · 디젤 66 L';if(ring)ring.setAttribute('stroke-dasharray',LIVE_MODE&&fp!=null?`${(Math.max(0,Math.min(100,fp))*2.764).toFixed(1)} 277`:'0 277')}
@@ -101,12 +111,16 @@ if(LIVE_MODE){
  $('#lights').onclick=()=>{state.light=!state.light;update()}
 }
 function overview(){
- if(!trips.length){$('#summary').innerHTML='<div class="panel glass" style="padding:24px;text-align:center">수신된 주행 기록이 없습니다.</div>';return}
+ if(!trips.length){
+  const emptyMsg=LIVE_MODE?`${selDate===todayKst?'오늘('+selDate.slice(5)+')':'선택일('+selDate.slice(5)+')'} 주행 기록 대기 중`:'수신된 주행 기록이 없습니다.'
+  $('#summary').innerHTML=`<button class="glass" data-go="1"><span><label>${icon('map-pinned')}하루 여정 ${icon('arrow-up-right')}</label><div class="big">0.0<small>km</small></div><small>${emptyMsg} · 날짜 선택 보기 ↗</small></span></button>`
+  return
+ }
  const ft=trips[sel]||trips[0],highlight=idx[ft.id?.slice(0,8)]?.jump||[0,0]
  const poster=ft.id.slice(0,8)+'_'+highlight[0]+'.mp4#t='+highlight[1]
  const prefix=NO_MOCK?'../media/':'/'
  const evCount=(events[ft.id]||[]).length
- $('#summary').innerHTML=`<button class="glass" data-go="1"><span><label>${icon('map-pinned')}하루 여정 ${icon('arrow-up-right')}</label><div class="big">${total}<small>km</small></div><small>${LIVE_MODE?'실시간 수신':'12월 19일'} &nbsp; · &nbsp; ${trips.length}회 &nbsp; · &nbsp; ${dur(sum(t=>t.duration_s||0))}</small></span>
+ $('#summary').innerHTML=`<button class="glass" data-go="1"><span><label>${icon('map-pinned')}하루 여정 ${icon('arrow-up-right')}</label><div class="big">${total}<small>km</small></div><small>${LIVE_MODE?selDate.slice(5).replace('-','월 ')+'일':'12월 19일'} &nbsp; · &nbsp; ${trips.length}회 &nbsp; · &nbsp; ${dur(sum(t=>t.duration_s||0))}</small></span>
  <div class="art" id="miniMap"></div></button>
  <button class="glass" id="feature"><video class="art" playsinline muted preload="auto" src="${prefix}${poster}"></video><span><label>${icon('clapperboard')}주행 리플레이 ${icon('arrow-up-right')}</label><div class="big">${time(ft.started_at)} <small>– ${time(ft.ended_at)}</small></div><small>세션 ${sel+1} &nbsp; · &nbsp; ${km(ft)} km${evCount?` &nbsp; · &nbsp; 이벤트 ${evCount}개`:''}</small></span><span class="play">${icon('play')}</span></button>`
  const mini=L.map('miniMap',{preferCanvas:true,attributionControl:false,zoomControl:false,dragging:false,scrollWheelZoom:false,boxZoom:false,doubleClickZoom:false,touchZoom:false,keyboard:false,zoomSnap:.25})
@@ -128,6 +142,7 @@ function go(n,highlight=n===2&&page===0){
  if(n===2)studio(highlight)
  if(n===3)stats()
  if(n===4)health()
+ if($('#datePick'))$('#datePick').onchange=e=>setDate(e.target.value)
  glide(pages[n],enter);window.scrollTo(0,0);icons()
 }
 document.addEventListener('click',e=>{let el=e.target.closest('[data-go]');if(el)go(+el.dataset.go)})
@@ -152,12 +167,13 @@ function pin(pos,text,color,size=28){
  return L.marker(pos,{icon:L.divIcon({className:'',iconSize:[size,size],html:`<div class="pin" style="background:${color};color:white;width:${size}px;height:${size}px">${text}</div>`})}).addTo(map)
 }
 function journey(){
+ if(!trips.length){$('#journey').innerHTML=heading('하루 여정')+'<div class="panel glass" style="padding:36px;text-align:center">선택한 날짜('+selDate+')에 수신된 주행 기록이 없습니다. 상단에서 다른 날짜를 선택할 수 있습니다.</div>';return}
  $('#journey').innerHTML=heading('하루 여정',`<button id="all">전체 경로</button><button id="park">${icon('circle-parking')} 최종 주차</button>`)+`
  <div class="cols"><div class="stack"><div id="atlas" class="map"></div><div id="detail" class="panel glass"></div></div>
- <div class="panel glass"><div class="split"><h3>주행 세션 8</h3><b>${total} km</b></div>${trips.map((t,i)=>`<button class="entry" data-trip="${i}"><i style="background:${colors[i]}"></i>${i+1} &nbsp; ${time(t.started_at)} – ${time(t.ended_at)}<small>${km(t)} km</small>${icon('chevron-right')}</button>`).join('')}</div></div>`
+ <div class="panel glass"><div class="split"><h3>주행 세션 ${trips.length}</h3><b>${total} km</b></div>${trips.map((t,i)=>`<button class="entry" data-trip="${i}"><i style="background:${colors[i%colors.length]}"></i>${i+1} &nbsp; ${time(t.started_at)} – ${time(t.ended_at)}<small>${km(t)} km</small>${icon('chevron-right')}</button>`).join('')}</div></div>`
  makeMap('atlas')
  map.fitBounds(trips.flatMap(coords),{padding:[35,35],animate:false})
- const paths=trips.map((t,i)=>L.polyline(coords(t),{color:colors[i],weight:5}).bindTooltip('세션 '+(i+1)).addTo(map).on('click',()=>focus(i)))
+ const paths=trips.map((t,i)=>L.polyline(coords(t),{color:colors[i%colors.length],weight:5}).bindTooltip('세션 '+(i+1)).addTo(map).on('click',()=>focus(i)))
  trips.forEach((t,i)=>pin(coords(t).at(-1),i===7?'P':i+1,colors[i]).on('click',()=>focus(i)))
  function focus(i,all=false,park=false){
  sel=i
@@ -226,10 +242,13 @@ function studio(highlight){
  }
  filter('all')
  }
+ let ptRows=[],ptKey=''
+ const loadPt=async f=>{if(!LIVE_MODE||ptKey===f)return;ptKey=f;ptRows=[];try{const r=await fetch(`../media/${f}.pt.json`);if(r.ok&&ptKey===f){const j=await r.json();ptRows=j.rows||[]}}catch{}}
+ const samplePt=(rows,sec)=>{if(!rows.length)return null;const i=Math.min(rows.length-1,Math.max(0,Math.round(sec*5)));return rows[i]}
  function sync(force=false){
  const part=parts.findLast(p=>p.sec<=sec)||parts[0],offset=Math.max(0,sec-part.sec)
  const file=id+'_'+part.i
- if(key!==file){key=file;frameSpeed=null;v.src=(NO_MOCK?'../media/':'/')+file+'.mp4';v.load();hud.load(file)}
+ if(key!==file){key=file;frameSpeed=null;v.src=(NO_MOCK?'../media/':'/')+file+'.mp4';v.load();hud.load(file);loadPt(file)}
  if(v.readyState>=1){
  const target=Math.min(Math.max(0,v.duration-.05),offset)
  if(force||(!v.seeking&&Math.abs(v.currentTime-target)>.5))v.currentTime=target
@@ -243,10 +262,11 @@ function studio(highlight){
  const point=pt(r[j]).map((a,i)=>mix(a,pt(r[k])[i]))
  pointer.setLatLng(point)
  if(!map.getBounds().contains(point))map.panTo(point,{animate:false})
- const a=t.session_telemetry?.[j]||{},b=t.session_telemetry?.[k]||a
+ const a=t.session_telemetry?.[j]||{},b=t.session_telemetry?.[k]||a,pt=samplePt(ptRows,offset)
  for(const [,s] of sensors){
- const hasVal=a[s]!=null&&b[s]!=null
- const value=s==='dpf'?'—':s==='gear'?(a.gear??'—'):s==='speed'?(frameSpeed??(r[j]&&r[k]?mix(r[j].speed_kph,r[k].speed_kph):0)).toFixed(1):hasVal?mix(a[s],b[s]).toFixed(s.includes('_g')||s==='boost_bar'?2:s==='fuel_lph'?1:0):'—'
+ const ptVal=pt?({rpm:pt[1],gear:pt[2],boost_bar:pt[3],pedal_pct:pt[4],fuel_lph:pt[6]}[s]):null
+ const hasVal=ptVal!=null||(a[s]!=null&&b[s]!=null)
+ const value=s==='dpf'?'—':s==='gear'?(ptVal??a.gear??'—'):s==='speed'?(frameSpeed??(r[j]&&r[k]?mix(r[j].speed_kph,r[k].speed_kph):0)).toFixed(1):ptVal!=null?(typeof ptVal==='number'?ptVal.toFixed(s==='boost_bar'?2:s==='fuel_lph'?1:0):ptVal):hasVal?mix(a[s],b[s]).toFixed(s.includes('_g')||s==='boost_bar'?2:s==='fuel_lph'?1:0):'—'
  $('#'+s).textContent=value
  }
  instruments(sec/duration)
