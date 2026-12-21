@@ -12,8 +12,9 @@ const glide=setupNav($('nav'))
 const params=new URLSearchParams(location.search)
 const HA_DEV=params.has('ha'),LIVE_MODE=params.get('mode')==='live',NO_MOCK=HA_DEV||LIVE_MODE
 let liveState=null
+const LIVE_API='/api/sunnypilot_arteon/live/',MEDIA_API='/api/sunnypilot_arteon/media/'
 const data=LIVE_MODE
- ?[await fetch('../live/trips.json',{cache:'no-store'}).then(r=>r.ok?r.json():[]).catch(()=>[]),{},{}]
+ ?[await fetch(LIVE_API+'trips.json',{cache:'no-store',credentials:'same-origin'}).then(r=>r.ok?r.json():[]).catch(()=>[]),{},{}]
  :await Promise.all(['today-trips','today-events','index'].map(k=>fetch(k+'.json').then(r=>r.ok?r.json():(k==='today-trips'?[]:{})).catch(()=>k==='today-trips'?[]:{})))
 const allTrips=(Array.isArray(data[0])?data[0]:[]).map(e=>e?.data||e).filter(t=>t&&t.started_at&&Array.isArray(t.route)&&t.route.length).reverse(),events=data[1]||{},idx=data[2]||{}
 const kstDay=t=>new Date(Date.parse(t)+32400000).toISOString().slice(0,10),todayKst=new Date(Date.now()+32400000).toISOString().slice(0,10)
@@ -118,7 +119,7 @@ function overview(){
  }
  const ft=trips[sel]||trips[0],highlight=idx[ft.id?.slice(0,8)]?.jump||[0,0]
  const poster=ft.id.slice(0,8)+'_'+highlight[0]+'.mp4#t='+highlight[1]
- const prefix=NO_MOCK?'../media/':'/'
+ const prefix=LIVE_MODE?MEDIA_API:HA_DEV?'../media/':'/'
  const evCount=(events[ft.id]||[]).length
  $('#summary').innerHTML=`<button class="glass" data-go="1"><span><label>${icon('map-pinned')}하루 여정 ${icon('arrow-up-right')}</label><div class="big">${total}<small>km</small></div><small>${LIVE_MODE?selDate.slice(5).replace('-','월 ')+'일':'12월 19일'} &nbsp; · &nbsp; ${trips.length}회 &nbsp; · &nbsp; ${dur(sum(t=>t.duration_s||0))}</small></span>
  <div class="art" id="miniMap"></div></button>
@@ -243,12 +244,12 @@ function studio(highlight){
  filter('all')
  }
  let ptRows=[],ptKey=''
- const loadPt=async f=>{if(!LIVE_MODE||ptKey===f)return;ptKey=f;ptRows=[];try{const r=await fetch(`../media/${f}.pt.json`);if(r.ok&&ptKey===f){const j=await r.json();ptRows=j.rows||[]}}catch{}}
+ const loadPt=async f=>{if(!LIVE_MODE||ptKey===f)return;ptKey=f;ptRows=[];try{const r=await fetch(MEDIA_API+f+'.pt.json',{credentials:'same-origin'});if(r.ok&&ptKey===f){const j=await r.json();ptRows=j.rows||[]}}catch{}}
  const samplePt=(rows,sec)=>{if(!rows.length)return null;const i=Math.min(rows.length-1,Math.max(0,Math.round(sec*5)));return rows[i]}
  function sync(force=false){
  const part=parts.findLast(p=>p.sec<=sec)||parts[0],offset=Math.max(0,sec-part.sec)
  const file=id+'_'+part.i
- if(key!==file){key=file;frameSpeed=null;v.src=(NO_MOCK?'../media/':'/')+file+'.mp4';v.load();hud.load(file);loadPt(file)}
+ if(key!==file){key=file;frameSpeed=null;v.src=(LIVE_MODE?MEDIA_API:HA_DEV?'../media/':'/')+file+'.mp4';v.load();hud.load(file);loadPt(file)}
  if(v.readyState>=1){
  const target=Math.min(Math.max(0,v.duration-.05),offset)
  if(force||(!v.seeking&&Math.abs(v.currentTime-target)>.5))v.currentTime=target
@@ -444,7 +445,7 @@ async function syncLiveWeather(){
 async function pollLive(){
  if(!LIVE_MODE)return
  try{
-  const st=await fetch('../live/state.json',{cache:'no-store'}).then(r=>r.ok?r.json():null)
+  const st=await fetch(LIVE_API+'state.json',{cache:'no-store',credentials:'same-origin'}).then(r=>r.ok?r.json():null)
   if(st){
    liveState=st;const v=st.values||{}
    state.net=st.online?(v.comma_network_type==='wifi'?'wifi':(v.comma_network_type||'cell4G')):'오프라인'

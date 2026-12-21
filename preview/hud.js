@@ -53,7 +53,7 @@ export function mountHUD(video,canvas,button,onSpeed){
  canvas.dataset.key=file
  try{
  const q=new URLSearchParams(location.search)
- const hudUrl=q.get('mode')==='live'?`../media/${file}.hud.json?v=4`:(q.has('ha')?`hud/${file}.json?v=4`:`/hud/${file}.json?v=4`)
+ const hudUrl=q.get('mode')==='live'?`/api/sunnypilot_arteon/media/${file}.hud.json?v=4`:(q.has('ha')?`hud/${file}.json?v=4`:`/hud/${file}.json?v=4`)
  const res=await fetch(hudUrl,{signal:ctrl.signal})
  if(!res.ok)throw Error('HUD '+res.status)
  const data=await res.json()
