@@ -376,17 +376,17 @@ function render(g,a,e,t,state,half,icbm,ratio){
  g.restore()
  g.beginPath();g.rect(0,0,2160,1080);g.roundRect(30,30,2100,1020,61.2);g.fillStyle=borders[state];g.fill('evenodd')
 }
-export function drawSunnyPilotHud(canvas,rows,tSec,enabled=true,cluster=null){
+export function drawSunnyPilotHud(canvas,rows,tSec,enabled=true,cluster=null,knownIndex=null){
  if(!canvas)return
  const g=canvas.getContext('2d')
  if(!g)return
  g.clearRect(0,0,canvas.width,canvas.height)
  awaiting.delete(canvas)
  if(!enabled||!rows?.length)return
- let l=0,r=rows.length
- while(l<r){const m=(l+r)>>1;if(rows[m][0]<=tSec+.002)l=m+1;else r=m}
+ let l=knownIndex===null?0:knownIndex+1,r=rows.length
+ while(knownIndex===null&&l<r){const m=(l+r)>>1;if(rows[m][0]<=tSec+.002)l=m+1;else r=m}
  let a=rows[l-1]
- if(!a||tSec-a[0]>.21)return
+ if(!a||a[0]>tSec+.002||tSec-a[0]>.21)return
  const b=rows[l]
  if(b&&b[0]>a[0]&&b[0]-a[0]<=.25){
   const f=clamp((tSec-a[0])/(b[0]-a[0]),0,1)

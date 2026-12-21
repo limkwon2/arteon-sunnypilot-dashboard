@@ -1,9 +1,10 @@
 import {weather} from './weather.js?v=20261221-7'
-import {mountHUD} from './hud.js'
+import {mountHUD} from './hud.js?v=clock2'
+import {segmentCache,timeCursor} from './replay-cache.js'
 import {setupNav} from './motion.js'
 import marks from './brand.js'
 document.querySelectorAll('[data-brand]').forEach(el=>el.src=marks[el.dataset.brand])
-import {vehicle} from './vehicle.js?v=20261221-11'
+import {vehicle} from './vehicle.js?v=clock2'
 const $=s=>document.querySelector(s), icon=n=>'<i data-lucide="'+n+'"></i>',icons=()=>lucide.createIcons()
 const names=['차량','여정','리플레이','인사이트','진단'],symbols=['car-front','route','clapperboard','chart-no-axes-combined','activity']
 const pages=[...document.querySelectorAll('section')],dialog=$('dialog')
@@ -13,12 +14,15 @@ const params=new URLSearchParams(location.search)
 const HA_DEV=params.has('ha'),LIVE_MODE=params.get('mode')==='live',NO_MOCK=HA_DEV||LIVE_MODE
 let liveState=null
 const LIVE_API='/api/sunnypilot_arteon/live/',MEDIA_API='/api/sunnypilot_arteon/media/'
+const ARCHIVE='/api/sunnypilot_arteon/archive/'
+const today=new Date(Date.now()+32400000).toISOString().slice(0,10)
+const dayTrips=day=>fetch(LIVE_API+'trips.json?day='+encodeURIComponent(day),{credentials:'same-origin',cache:'no-cache'}).then(r=>r.ok?r.json():[])
 const data=LIVE_MODE
- ?[await fetch(LIVE_API+'trips.json',{cache:'no-store',credentials:'same-origin'}).then(r=>r.ok?r.json():[]).catch(()=>[]),{},{}]
- :await Promise.all(['today-trips','today-events','index'].map(k=>fetch(k+'.json').then(r=>r.ok?r.json():(k==='today-trips'?[]:{})).catch(()=>k==='today-trips'?[]:{})))
+ ?await Promise.all([dayTrips(today).catch(()=>[]),{}, {},dayTrips('dates').catch(()=>[])])
+ :await Promise.all(['today-trips','today-events','index'].map(k=>fetch((HA_DEV?ARCHIVE+'index/':'')+k+'.json').then(r=>r.ok?r.json():(k==='today-trips'?[]:{})).catch(()=>k==='today-trips'?[]:{})))
 const allTrips=(Array.isArray(data[0])?data[0]:[]).map(e=>e?.data||e).filter(t=>t&&t.started_at&&Array.isArray(t.route)&&t.route.length).reverse(),events=data[1]||{},idx=data[2]||{}
 const kstDay=t=>new Date(Date.parse(t)+32400000).toISOString().slice(0,10),todayKst=new Date(Date.now()+32400000).toISOString().slice(0,10)
-const allDates=[...new Set([todayKst,...allTrips.map(t=>kstDay(t.started_at))])].sort().reverse()
+const allDates=[...new Set([todayKst,...(data[3]||[]),...allTrips.map(t=>kstDay(t.started_at))])].sort().reverse()
 let selDate=todayKst,trips=LIVE_MODE?allTrips.filter(t=>kstDay(t.started_at)===selDate):allTrips
 const colors=['#286ef2','#04ae8b','#f49c19','#b570ee','#ee628b','#00a5c8','#8656ec','#f16a37']
 const sum=fn=>trips.reduce((a,t)=>a+fn(t),0),km=t=>+(t.distance_m/1000).toFixed(2)
@@ -30,13 +34,17 @@ const heading=(name,extra='')=>`<div class="split title"><div><div class="kicker
 const rows=obj=>Object.entries(obj).map(([k,v])=>`<div class="data split"><span>${k}</span><b>${v}</b></div>`).join('')
 const panel=(title,html)=>`<div class="panel glass"><h3>${title}</h3>${html}</div>`
 let sel=LIVE_MODE?Math.max(0,trips.length-1):Math.min(6,Math.max(0,trips.length-1)),page=0,model,map,clean=()=>{}
-function setDate(d){
- selDate=d;trips=LIVE_MODE?allTrips.filter(t=>kstDay(t.started_at)===selDate):allTrips
+async function setDate(d){
+ selDate=d
+ const rows=LIVE_MODE?await dayTrips(d).catch(()=>[]):null
+ if(selDate!==d)return
+ trips=LIVE_MODE?rows.map(e=>e?.data||e).filter(t=>t?.route?.length).reverse():allTrips
  total=(sum(t=>t.distance_m)/1000).toFixed(1);sel=Math.max(0,trips.length-1)
  overview();update();if(page)go(page)
 }
 const state={light:true,drive:false,speed:0,net:'cell4G',spin:!matchMedia('(prefers-reduced-motion: reduce)').matches},doors={FL:'운전석',FR:'조수석',RL:'뒷좌석 왼쪽',RR:'뒷좌석 오른쪽',boot:'트렁크'}
 const opened=()=>Object.keys(doors).filter(k=>state[k]),volts=()=>state.drive?14.32:12.64
+window.addEventListener('pagehide',e=>{if(!e.persisted)model?.dispose()})
 vehicle($('#car'),state).then(m=>model=m).catch(e=>{$('#car').textContent='WebGL 2를 사용할 수 없습니다. 브라우저의 그래픽 가속을 확인하세요.';console.error(e)})
 const theme=()=>{$('#theme').innerHTML=icon(document.documentElement.classList.contains('dark')?'sun':'moon');icons()}
 let manualTheme=false
@@ -69,7 +77,8 @@ function update(){
  $('#pilotHud').innerHTML='<b>'+state.speed+' <small>km/h</small></b><span>'+(state.op?'openpilot · 활성':'수동 주행')+'</span>'
  $('#pilotHud').classList.toggle('engaged',!!state.op)
  const off=state.net==='오프라인'
- $('#net').innerHTML=`<i class="dot" style="${off?'background:#fb9059':''}"></i>콤마4 <span>${off?'오프라인':'온라인'}</span>${off?'':icon(state.net==='wifi'?'wifi':'signal')+state.net}`
+ $('#net').innerHTML=`<i class="dot" style="${off?'background:#fb9059':''}"></i>콤마4 <span>${off?'오프라인':'온라인'}</span>${off?'':icon(state.net==='wifi'?'wifi':'signal')+'<span class="networkType"></span>'}`
+ const networkType=$('#net .networkType');if(networkType)networkType.textContent=String(state.net).slice(0,32)
  $('#drive').innerHTML=icon(state.drive?'circle-stop':'circle-parking')+(state.drive?'주행 중':'주차 중')
  $('#drive').classList.toggle('active',state.drive)
  $('#doors').innerHTML=icon(opened().length?'lock-open':'lock-keyhole')+(opened().length?opened().length+'개 열림':'도어 잠김')
@@ -111,7 +120,9 @@ if(LIVE_MODE){
  $('#drive').onclick=()=>{state.drive=!state.drive;state.speed=state.drive?78:0;opened().forEach(k=>state[k]=false);update()}
  $('#lights').onclick=()=>{state.light=!state.light;update()}
 }
+let clearMini=()=>{}
 function overview(){
+ clearMini();clearMini=()=>{}
  if(!trips.length){
   const emptyMsg=LIVE_MODE?`${selDate===todayKst?'오늘('+selDate.slice(5)+')':'선택일('+selDate.slice(5)+')'} 주행 기록 대기 중`:'수신된 주행 기록이 없습니다.'
   $('#summary').innerHTML=`<button class="glass" data-go="1"><span><label>${icon('map-pinned')}하루 여정 ${icon('arrow-up-right')}</label><div class="big">0.0<small>km</small></div><small>${emptyMsg} · 날짜 선택 보기 ↗</small></span></button>`
@@ -119,7 +130,7 @@ function overview(){
  }
  const ft=trips[sel]||trips[0],highlight=idx[ft.id?.slice(0,8)]?.jump||[0,0]
  const poster=ft.id.slice(0,8)+'_'+highlight[0]+'.mp4#t='+highlight[1]
- const prefix=LIVE_MODE?MEDIA_API:HA_DEV?'../media/':'/'
+ const prefix=LIVE_MODE?MEDIA_API:HA_DEV?ARCHIVE+'media/':'/'
  const evCount=(events[ft.id]||[]).length
  $('#summary').innerHTML=`<button class="glass" data-go="1"><span><label>${icon('map-pinned')}하루 여정 ${icon('arrow-up-right')}</label><div class="big">${total}<small>km</small></div><small>${LIVE_MODE?selDate.slice(5).replace('-','월 ')+'일':'12월 19일'} &nbsp; · &nbsp; ${trips.length}회 &nbsp; · &nbsp; ${dur(sum(t=>t.duration_s||0))}</small></span>
  <div class="art" id="miniMap"></div></button>
@@ -129,7 +140,7 @@ function overview(){
  baseLayer(mini,true)
  trips.forEach((t,i)=>L.polyline(coords(t),{weight:3,color:colors[i%colors.length],interactive:false}).addTo(mini))
  L.circleMarker(coords(trips.at(-1)).at(-1),{weight:2,radius:6,color:'white',fillColor:'#1569ef',fillOpacity:1}).addTo(mini)
- new ResizeObserver(()=>{if($('#miniMap').clientWidth){mini.invalidateSize();mini.fitBounds(trips.flatMap(coords),{paddingTopLeft:[48,14],paddingBottomRight:[13,16]})}}).observe($('#miniMap'))
+ const miniHost=$('#miniMap'),observer=new ResizeObserver(()=>{if(miniHost.clientWidth){mini.invalidateSize();mini.fitBounds(trips.flatMap(coords),{paddingTopLeft:[48,14],paddingBottomRight:[13,16]})}});observer.observe(miniHost);clearMini=()=>{observer.disconnect();mini.remove()}
  $('#feature').onclick=()=>{go(2,!!idx[ft.id?.slice(0,8)]?.jump)}
 }
 function go(n,highlight=n===2&&page===0){
@@ -214,13 +225,33 @@ function studio(highlight){
  $('#trace').onclick=e=>{const r=$('#trace').getBoundingClientRect();seek(duration*(e.clientX-r.left)/r.width)}
  $('#trace').onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(sec+(e.key==='ArrowLeft'?-10:10))}};L.polyline(coords(t),{weight:4,color:colors[sel]}).addTo(map)
  map.fitBounds(coords(t),{padding:[20,20],maxZoom:16})
- const pointer=pin(coords(t)[0],'','#1265e9',19),v=$('#film')
+ const pointer=pin(coords(t)[0],'','#1265e9',19)
+ let v=$('#film'),standby=null,standbyFile='',activePart=null,pendingOffset=null,lastUI=-Infinity
+ const routeCursor=timeCursor(t.route.map(at)),partCursor=timeCursor(parts.map(p=>p.sec))
+ const cache=segmentCache(),getJSON=(url)=>cache.get(url)
+ const fileOf=p=>id+'_'+p.i,videoUrl=f=>(LIVE_MODE?MEDIA_API:HA_DEV?ARCHIVE+'media/':'/')+f+'.mp4'
+ const hudUrl=f=>LIVE_MODE?MEDIA_API+f+'.hud.json':(HA_DEV?ARCHIVE+'hud/':'/hud/')+f+'.json?v=4'
+ const ptUrl=f=>MEDIA_API+f+'.pt.json'
  const moveTo=e=>{seek(e.pos-2);play(true)}
  let frameSpeed
- const hud=mountHUD(v,$('#overlay'),$('#hudToggle'),speed=>{
-   frameSpeed=speed
-   if(speed!=null&&alive){$('#speed').textContent=speed.toFixed(1);instruments(sec/duration)}
- })
+ const attachHud=()=>mountHUD(v,$('#overlay'),$('#hudToggle'),speed=>{frameSpeed=speed},getJSON,hudUrl)
+ let hud=attachHud()
+ function discardVideo(video){
+   if(!video)return
+   video.onloadedmetadata=video.onended=video.onerror=video.onclick=video.oncanplay=null
+   video.pause();video.removeAttribute('src');video.load()
+ }
+ function prepareNext(index){
+   const next=parts[index+1]
+   if(!next||document.hidden)return
+   const file=fileOf(next)
+   if(standbyFile===file)return
+   discardVideo(standby);standby=document.createElement('video')
+   standbyFile=file;standby.preload='auto';standby.muted=true;standby.playsInline=true
+   standby.src=videoUrl(file);standby.load()
+   cache.get(hudUrl(file)).catch(()=>{})
+   if(LIVE_MODE)cache.get(ptUrl(file)).catch(()=>{})
+ }
  $('#events').onclick=()=>{
  const names={all:'전체',speed:'속도',attention:'알림',lane:'차선',engage:'OP 전환'}
  popup('주행 이벤트','<div id="filters" class="row wrap"></div><div class="list" id="eventList"></div><small>시각은 추정값입니다. 선택 시 2초 전부터 재생합니다.</small>')
@@ -244,26 +275,52 @@ function studio(highlight){
  filter('all')
  }
  let ptRows=[],ptKey=''
- const loadPt=async f=>{if(!LIVE_MODE||ptKey===f)return;ptKey=f;ptRows=[];try{const r=await fetch(MEDIA_API+f+'.pt.json',{credentials:'same-origin'});if(r.ok&&ptKey===f){const j=await r.json();ptRows=j.rows||[]}}catch{}}
- const samplePt=(rows,sec)=>{if(!rows.length)return null;const i=Math.min(rows.length-1,Math.max(0,Math.round(sec*5)));return rows[i]}
- function sync(force=false){
- const part=parts.findLast(p=>p.sec<=sec)||parts[0],offset=Math.max(0,sec-part.sec)
- const file=id+'_'+part.i
- if(key!==file){key=file;frameSpeed=null;v.src=(LIVE_MODE?MEDIA_API:HA_DEV?'../media/':'/')+file+'.mp4';v.load();hud.load(file);loadPt(file)}
- if(v.readyState>=1){
- const target=Math.min(Math.max(0,v.duration-.05),offset)
- if(force||(!v.seeking&&Math.abs(v.currentTime-target)>.5))v.currentTime=target
- v.playbackRate=rate
- if(playing&&v.paused&&!v.ended&&v.readyState>=2)v.play().catch(()=>{})
+ const loadPt=async file=>{
+   ptKey=file;ptRows=[]
+   if(!LIVE_MODE)return
+   try{const data=await getJSON(ptUrl(file));if(alive&&ptKey===file)ptRows=data.rows||[]}catch{}
  }
+ function metadata(){
+   if(pendingOffset!==null&&v.readyState>=1){
+     const offset=Math.min(pendingOffset,Math.max(0,v.duration-.05))
+     pendingOffset=null
+     if(Math.abs(v.currentTime-offset)>.02)v.currentTime=offset
+   }
+   v.playbackRate=rate
+   if(playing&&v.paused&&!v.ended)v.play().catch(()=>{})
+ }
+ function advance(){
+   if(!playing)return
+   const i=parts.indexOf(activePart)
+   if(i+1<parts.length){sec=parts[i+1].sec;sync(true)}
+   else{sec=duration;play(false);sync()}
+ }
+ function sync(force=false){
+ const index=partCursor(sec),part=parts[index],offset=Math.max(0,sec-part.sec)
+ const file=fileOf(part)
+ if(key!==file){
+   hud.close()
+   const old=v
+   v=standbyFile===file?standby:document.createElement('video')
+   if(v===standby){standby=null;standbyFile=''}
+   v.id='film';v.muted=true;v.playsInline=true;v.preload='auto'
+   old.replaceWith(v);discardVideo(old)
+   key=file;activePart=part;frameSpeed=null;pendingOffset=offset
+   v.onloadedmetadata=metadata;v.oncanplay=metadata;v.onended=advance
+   v.onclick=()=>play(!playing)
+   v.onerror=()=>{last=performance.now()}
+   if(!v.getAttribute('src')){v.src=videoUrl(file);v.load()}
+   hud=attachHud();hud.load(file);loadPt(file);metadata()
+ }else if(force){pendingOffset=offset;metadata()}
+ if(playing&&(rate>=8||offset>=24))prepareNext(index)
  $('#clip').textContent=v.error?'영상 없음 · GPS 재생':'주행 카메라'+' · #'+part.i+' · '+new Date(start+sec*1000+32400000).toISOString().slice(11,19)
  $('#seek').value=sec;$('#stamp').textContent=clock(sec)+' / '+clock(duration)
- const r=t.route,j=Math.max(0,r.findLastIndex(p=>at(p)<=sec)),k=Math.min(r.length-1,j+1),f=Math.min(1,Math.max(0,(sec-at(r[j]))/(at(r[k])-at(r[j])||1)))
+ const r=t.route,j=routeCursor(sec),k=Math.min(r.length-1,j+1),f=Math.min(1,Math.max(0,(sec-at(r[j]))/(at(r[k])-at(r[j])||1)))
  const mix=(a,b)=>a+(b-a)*f
  const point=pt(r[j]).map((a,i)=>mix(a,pt(r[k])[i]))
  pointer.setLatLng(point)
  if(!map.getBounds().contains(point))map.panTo(point,{animate:false})
- const a=t.session_telemetry?.[j]||{},b=t.session_telemetry?.[k]||a,ptRow=samplePt(ptRows,offset)
+ const a=t.session_telemetry?.[j]||{},b=t.session_telemetry?.[k]||a,ptRow=ptRows[Math.min(ptRows.length-1,Math.max(0,Math.round(offset*5)))]
  for(const [,s] of sensors){
  const ptVal=ptRow?({rpm:ptRow[1],gear:ptRow[2],boost_bar:ptRow[3],pedal_pct:ptRow[4],fuel_lph:ptRow[6]}[s]):null
  const hasVal=ptVal!=null||(a[s]!=null&&b[s]!=null)
@@ -276,19 +333,22 @@ function studio(highlight){
  function play(on){
  if(on&&sec>=duration)seek(0)
  playing=on;last=performance.now();$('#play').textContent=on?'일시 정지':'재생'
- if(!on)v.pause();else sync()
+ if(!on)v.pause();else{sync();metadata()}
  }
  function tick(now){
  if(!alive)return
- if(playing&&now-last>=50){
- const dt=Math.min(.3,(now-last)/1000);last=now
- if(v.error||v.readyState>=2||v.ended){sec=Math.min(duration,sec+dt*rate);sync();if(sec>=duration)play(false)}
+ if(playing&&now-lastUI>=1000/(rate>=8?12:20)){
+   const dt=Math.min(.3,(now-last)/1000);last=lastUI=now
+   if(v.error)sec=Math.min(duration,sec+dt*rate)
+   else if(activePart&&pendingOffset===null&&!v.seeking){
+     sec=Math.min(duration,activePart.sec+v.currentTime)
+   }
+   sync();if(sec>=duration)play(false)
  }
  frame=requestAnimationFrame(tick)
  }
- v.onloadedmetadata=()=>sync(true);v.onerror=()=>sync()
  $('#play').onclick=v.onclick=()=>play(!playing);$('#back').onclick=()=>seek(sec-10);$('#next').onclick=()=>seek(sec+10)
- $('#seek').oninput=e=>seek(+e.target.value);$('#rate').onchange=e=>{rate=+e.target.value;sync()}
+ $('#seek').oninput=e=>seek(+e.target.value);$('#rate').onchange=e=>{rate=+e.target.value;v.playbackRate=rate;sync()}
  const full=()=>document.fullscreenElement?document.exitFullscreen():$('#viewport').requestFullscreen?.()
  $('#full').onclick=$('#exitFull').onclick=full
  if(m.jump)$('#moment').onclick=()=>{seek(moment);play(true)}
@@ -298,7 +358,7 @@ function studio(highlight){
  }
  document.addEventListener('keydown',keys)
  $('#pick').onchange=e=>{sel=+e.target.value;go(2)}
- clean=()=>{alive=false;hud.close();document.removeEventListener("keydown",keys);cancelAnimationFrame(frame);v.pause();v.onerror=v.onloadedmetadata=null;v.removeAttribute('src');v.load();$('#studio').replaceChildren()}
+ clean=()=>{alive=false;hud.close();document.removeEventListener("keydown",keys);cancelAnimationFrame(frame);discardVideo(v);discardVideo(standby);cache.close();$('#studio').replaceChildren()}
  sync();frame=requestAnimationFrame(tick)
 }
 function dial(k,title,unit){
@@ -442,12 +502,17 @@ async function syncLiveWeather(){
   $('#weather').title='아테온 주차 위치 실시간 날씨'
  }
 }
+let polling=false,lastVisual=''
 async function pollLive(){
- if(!LIVE_MODE)return
+ if(!LIVE_MODE||document.hidden||polling)return
+ polling=true
  try{
-  const st=await fetch(LIVE_API+'state.json',{cache:'no-store',credentials:'same-origin'}).then(r=>r.ok?r.json():null)
+  const st=await fetch(LIVE_API+'state.json',{cache:'no-cache',credentials:'same-origin'}).then(r=>r.ok?r.json():null)
   if(st){
    liveState=st;const v=st.values||{}
+   const visual=JSON.stringify([st.online,v.comma_network_type,v.driving,v.onroad,v.speed_kph,v.enabled,v.door_driver_open,v.door_passenger_open,v.door_rear_driver_open,v.door_rear_passenger_open,v.trunk_open,v.low_beam_on,v.fuel_level_pct,v.fuel_liters,v.odometer_km,v.aux_voltage])
+   if(visual===lastVisual){await syncLiveWeather();return}
+   lastVisual=visual
    state.net=st.online?(v.comma_network_type==='wifi'?'wifi':(v.comma_network_type||'cell4G')):'오프라인'
    state.drive=!!(st.online&&(v.driving||v.onroad))
    state.speed=state.drive?Math.round(v.speed_kph||0):0
@@ -456,8 +521,8 @@ async function pollLive(){
    if(v.low_beam_on!==undefined)state.light=!!v.low_beam_on
    update()
   }
- }catch{}
- syncLiveWeather()
+   await syncLiveWeather()
+ }catch{}finally{polling=false}
 }
 if(LIVE_MODE){
  pollLive()

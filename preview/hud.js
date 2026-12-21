@@ -1,17 +1,13 @@
-import {drawSunnyPilotHud} from './sunnypilot-hud-overlay.js'
+import {drawSunnyPilotHud} from './sunnypilot-hud-overlay.js?v=clock2'
+import {timeCursor} from './replay-cache.js'
 // Frames follow the PC replay's OS04C10 camera projection and centimetre units.
 // The overlay is always drawn in the video's own coordinate space.
 const W=1052,H=660
-function sample(a,t,gap){
- let l=0,r=a.length
- while(l<r){const m=(l+r)>>1;if(a[m][0]<=t+.002)l=m+1;else r=m}
- const row=a[l-1]
- return row&&t-row[0]<gap?row:null
-}
-export function mountHUD(video,canvas,button,onSpeed){
+export function mountHUD(video,canvas,button,onSpeed,getJSON,hudUrl){
  const g=canvas.getContext('2d')
  let rows=[],cluster=[],key='',ctrl,show=true,dead=false,handle,failed=false
  const accurate=!!video.requestVideoFrameCallback
+ let rowAt=()=>0,clusterAt=()=>0
  let latest=0
  function fit(){
  const w=video.clientWidth,h=video.clientHeight,ratio=video.videoWidth/video.videoHeight||W/H
@@ -22,10 +18,10 @@ export function mountHUD(video,canvas,button,onSpeed){
  if(dead)return
  latest=t
  g.clearRect(0,0,canvas.width,canvas.height)
- const a=sample(rows,t,.105),c=sample(cluster,t,.26)
- onSpeed(a?.[1])
+ const i=rowAt(t+.002),a=rows[i],c=cluster[clusterAt(t+.002)]
+ onSpeed(a&&a[0]<=t+.002&&t-a[0]<.105?a[1]:null)
  if(!show||failed||!rows.length||video.readyState<2){erase();return}
- drawSunnyPilotHud(canvas,rows,t,true,c)
+ drawSunnyPilotHud(canvas,rows,t,true,c&&c[0]<=t+.002&&t-c[0]<.26?c:null,i)
  canvas.dataset.sample=String(a?.[0]??'')
  }
  function schedule(){
@@ -52,13 +48,10 @@ export function mountHUD(video,canvas,button,onSpeed){
  rows=[];cluster=[];failed=false;erase();label()
  canvas.dataset.key=file
  try{
- const q=new URLSearchParams(location.search)
- const hudUrl=q.get('mode')==='live'?`/api/sunnypilot_arteon/media/${file}.hud.json?v=4`:(q.has('ha')?`hud/${file}.json?v=4`:`/hud/${file}.json?v=4`)
- const res=await fetch(hudUrl,{signal:ctrl.signal})
- if(!res.ok)throw Error('HUD '+res.status)
- const data=await res.json()
+ const data=await getJSON(hudUrl(file))
  if(dead||key!==file)return
  rows=Array.isArray(data)?data:data.frames;cluster=data.cluster||[];failed=!rows.length
+ rowAt=timeCursor(rows.map(row=>row[0]));clusterAt=timeCursor(cluster.map(row=>row[0]))
  refresh();label()
  }catch(e){if(e.name!=='AbortError'&&key===file){failed=true;label()}}
  },

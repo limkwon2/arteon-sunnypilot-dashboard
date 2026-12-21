@@ -11,14 +11,15 @@ export async function vehicle(host,state){
  renderer.toneMappingExposure=1.04
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(25,1,.05,100)
  const carLoad=new GLTFLoader().loadAsync('arteon-lite.glb?v=20261221-10').catch(()=>new GLTFLoader().loadAsync('car.glb'))
+ let environmentTarget
  const pm=new T.PMREMGenerator(renderer)
  try{
  const env=await new RGBELoader().loadAsync(hdri)
- scene.environment=pm.fromEquirectangular(env).texture
+ environmentTarget=pm.fromEquirectangular(env);scene.environment=environmentTarget.texture
  scene.environmentRotation.y=1.2
  scene.environmentIntensity=1.18
  env.dispose()
- }catch{const room=new RoomEnvironment();scene.environment=pm.fromScene(room,.035).texture;room.dispose()}
+ }catch{const room=new RoomEnvironment();environmentTarget=pm.fromScene(room,.035);scene.environment=environmentTarget.texture;room.dispose()}
  pm.dispose()
  const key=new T.DirectionalLight(0xfffaff,1.7)
  key.position.set(-4,7,-3)
@@ -74,6 +75,7 @@ export async function vehicle(host,state){
  for(const x of [111,401])for(const y of [260,735])c.fillRect(x-28,y-42,56,84)
  const shadow=new T.Mesh(new T.PlaneGeometry(3.15,6.3),new T.MeshBasicMaterial({map:new T.CanvasTexture(pad),transparent:true,depthWrite:false}))
  shadow.rotation.x=-Math.PI/2;shadow.position.y=-.035;stage.add(shadow)
+ const sidedMaterials=new Map()
  const wheels=[],panels=[],lamps=[]
  car.traverse(o=>{
  const name=o.name
@@ -85,7 +87,15 @@ export async function vehicle(host,state){
  const part=name.match(/^(?:EXT|INT)_(?:DOOR_(FL|FR|RL|RR)|TRUNK_LID|BACK_SHELF)_/)
  if(part)panels.push({o,k:part[1]||(name.includes('BACK_SHELF')?'shelf':'boot'),q:o.quaternion.clone(),a:0})
  if(o.material?.name.match(/^Glow_(DRL|Red)/))lamps.push(o.material)
- if(o.material&&/Door|Trunk|Shelf/i.test(name))o.material.side=T.DoubleSide
+ if(part)o.traverse(child=>{
+   if(!child.isMesh)return
+   const sided=m=>{
+     if(m.transparent||m.transmission>0||/glass|window/i.test(m.name)||m.side===T.DoubleSide)return m
+     if(!sidedMaterials.has(m)){const copy=m.clone();copy.side=T.DoubleSide;sidedMaterials.set(m,copy)}
+     return sidedMaterials.get(m)
+   }
+   child.material=Array.isArray(child.material)?child.material.map(sided):sided(child.material)
+ })
  })
  const canvas=renderer.domElement
  canvas.setAttribute('aria-label','아테온 V7 · 드래그로 회전, 휠로 확대')
@@ -95,7 +105,12 @@ export async function vehicle(host,state){
  controls.enablePan=false;controls.maxPolarAngle=Math.PI*.49;controls.minDistance=3;controls.maxDistance=20
  controls.target.set(.12,.56,-.16)
  let dirty=true,last=0,drag=null,visible=true
- new IntersectionObserver(([entry])=>visible=entry.isIntersecting).observe(host)
+ let frame=0,disposed=false
+ function wake(){if(!disposed&&visible&&!document.hidden&&!frame)frame=requestAnimationFrame(draw)}
+ function changed(){dirty=true;wake()}
+ const visibility=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;if(visible)changed()})
+ visibility.observe(host)
+ document.addEventListener('visibilitychange',wake)
  canvas.addEventListener('pointerdown',e=>{
    if(!state.drive&&!drag){
      drag={id:e.pointerId,x:e.clientX}
@@ -105,7 +120,7 @@ export async function vehicle(host,state){
  canvas.addEventListener('pointermove',e=>{
    if(!drag||e.pointerId!==drag.id||state.drive)return
    stage.rotation.y+=(e.clientX-drag.x)*Math.PI*2/Math.max(260,host.clientWidth)
-   drag.x=e.clientX;dirty=true
+   drag.x=e.clientX;changed()
  })
  for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(drag?.id===e.pointerId)drag=null})
  let entering=!matchMedia('(prefers-reduced-motion: reduce)').matches,elapsed=0,previous=11
@@ -114,19 +129,20 @@ export async function vehicle(host,state){
    host.dataset.entry='parked';dirty=true
  }
  controls.addEventListener('start',arrive)
- controls.addEventListener('change',()=>dirty=true)
+ controls.addEventListener('change',changed)
  function home(reset=true){
  if(reset){stage.rotation.y=0;state.spin=false;host.dispatchEvent(new Event('spinchange'))}
  const d=Math.max(7.25,14.85/cam.aspect)
  cam.position.copy(controls.target).addScaledVector(new T.Vector3(-.86,.181,-.72).normalize(),d)
  controls.minAzimuthAngle=controls.maxAzimuthAngle=Math.atan2(-.86,-.72)
- controls.update();dirty=true
+ controls.update();changed()
  }
  function layout(){
  let {clientWidth:w,clientHeight:h}=host;if(!w||!h)return
  renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();home(false)
  }
- new ResizeObserver(layout).observe(host)
+ const sizes=new ResizeObserver(layout);sizes.observe(host)
+ let started
  layout()
  await renderer.compileAsync(scene,cam)
  renderer.render(scene,cam)
@@ -134,10 +150,10 @@ export async function vehicle(host,state){
  host.firstChild?.nodeType===3&&host.firstChild.remove()
  canvas.style.visibility='visible'
  if(!entering)arrive()
- let started
  function draw(now){
- requestAnimationFrame(draw)
- if(!visible||document.hidden||!host.clientWidth||now-last<(entering?15:30))return
+ frame=0
+ if(disposed||!visible||document.hidden||!host.clientWidth)return
+ if(now-last<(entering?15:30)){wake();return}
  if(!dirty&&!entering&&!state.drive&&!state.spin&&!panels.some(p=>p.a!==(p.k==='shelf'?(state.boot?-.68:0):state[p.k]?(p.k==='boot'?-1:p.k.endsWith('L')?-.98:.98):0)))return
  const dt=Math.min(.06,(now-last)/1000);last=now
  controls.minAzimuthAngle=state.drive?-Infinity:Math.atan2(-.86,-.72)
@@ -177,7 +193,18 @@ export async function vehicle(host,state){
  for(const l of lamps){l.emissive.setHex(l.name.includes('Red')?0xff1020:0xcceeff);l.emissiveIntensity=state.light?4:0}
  renderer.toneMappingExposure=state.night ? .82 : 1.04
  renderer.render(scene,cam);dirty=false
- }}
- requestAnimationFrame(draw)
- return {home,update:()=>dirty=true,wheels:wheels.length,panels:panels.length}
+ }
+ wake()}
+ wake()
+ function dispose(){
+   disposed=true;cancelAnimationFrame(frame);visibility.disconnect();sizes.disconnect()
+   document.removeEventListener('visibilitychange',wake);controls.dispose()
+   const geometries=new Set(),materials=new Set(sidedMaterials.keys()),textures=new Set()
+   scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of [].concat(o.material))materials.add(m)})
+   for(const m of materials){for(const v of Object.values(m))if(v?.isTexture)textures.add(v);m.dispose()}
+   for(const g of geometries)g.dispose()
+   for(const texture of textures)texture.dispose()
+   environmentTarget?.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove()
+ }
+ return {home,update:changed,dispose,wheels:wheels.length,panels:panels.length}
 }
