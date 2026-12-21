@@ -5,13 +5,12 @@ import {RGBELoader} from './loaders/RGBELoader.js'
 import hdri from './lighting.js'
 import {OrbitControls} from './OrbitControls.js'
 export async function vehicle(host,state){
- const isMobile=matchMedia('(pointer:coarse)').matches||innerWidth<=760
- const renderer=new T.WebGLRenderer({alpha:true,antialias:!isMobile,powerPreference:'high-performance'})
- renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1:1.35))
+ const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'})
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.35))
  renderer.toneMapping=T.ACESFilmicToneMapping
  renderer.toneMappingExposure=1.04
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(25,1,.05,100)
- const carLoad=new GLTFLoader().loadAsync('arteon-lite.glb?v=20261221-9').catch(()=>new GLTFLoader().loadAsync('car.glb'))
+ const carLoad=new GLTFLoader().loadAsync('arteon-lite.glb?v=20261221-10').catch(()=>new GLTFLoader().loadAsync('car.glb'))
  const pm=new T.PMREMGenerator(renderer)
  try{
  const env=await new RGBELoader().loadAsync(hdri)
@@ -31,12 +30,11 @@ export async function vehicle(host,state){
  scene.add(stage);stage.add(car)
  const disk=new T.Group()
  stage.add(disk)
- const texSize=isMobile?512:1024,half=texSize/2,sc=texSize/1024
- const surface=document.createElement('canvas');surface.width=surface.height=texSize
+ const surface=document.createElement('canvas');surface.width=surface.height=1024
  const ink=surface.getContext('2d')
- const steel=ink.createRadialGradient(438*sc,385*sc,12*sc,half,half,570*sc)
+ const steel=ink.createRadialGradient(438,385,12,512,512,570)
  steel.addColorStop(0,'#899aad');steel.addColorStop(.78,'#62798f');steel.addColorStop(1,'#43556c')
- ink.fillStyle=steel;ink.fillRect(0,0,texSize,texSize);ink.translate(half,half);ink.scale(sc,sc)
+ ink.fillStyle=steel;ink.fillRect(0,0,1024,1024);ink.translate(512,512)
  for(const radius of [410,472,490,505]){
  ink.beginPath();ink.arc(0,0,radius,0,Math.PI*2)
  ink.lineWidth=radius===505?6:2;ink.strokeStyle=radius===505?'#c0e9ff':'#cedff35c';ink.stroke()
@@ -46,13 +44,12 @@ export async function vehicle(host,state){
  ink.fillRect(474,-1,i%10===0?16:6,i%10===0?3:2);ink.rotate(Math.PI/60)
  }
  ink.fillStyle='#b7f1ff';ink.beginPath();ink.moveTo(0,456);ink.lineTo(-15,477);ink.lineTo(15,477);ink.fill()
- const surfaceMap=new T.CanvasTexture(surface);surfaceMap.colorSpace=T.SRGBColorSpace;surfaceMap.anisotropy=isMobile?1:4
- const segs=isMobile?64:112
- const deck=new T.Mesh(new T.CircleGeometry(2.87,segs),new T.MeshBasicMaterial({map:surfaceMap,toneMapped:false}))
+ const surfaceMap=new T.CanvasTexture(surface);surfaceMap.colorSpace=T.SRGBColorSpace;surfaceMap.anisotropy=4
+ const deck=new T.Mesh(new T.CircleGeometry(2.87,112),new T.MeshBasicMaterial({map:surfaceMap,toneMapped:false}))
  deck.rotation.x=-Math.PI/2;deck.position.y=-.046
- const rimMesh=new T.Mesh(new T.CylinderGeometry(2.87,2.85,.075,segs,1,true),new T.MeshStandardMaterial({color:0x425a74,roughness:.31,metalness:.72}))
+ const rimMesh=new T.Mesh(new T.CylinderGeometry(2.87,2.85,.075,112,1,true),new T.MeshStandardMaterial({color:0x425a74,roughness:.31,metalness:.72}))
  rimMesh.position.y=-.085
- const strip=new T.Mesh(new T.TorusGeometry(2.854,.009,6,segs),new T.MeshBasicMaterial({color:0x91dfff,toneMapped:false}))
+ const strip=new T.Mesh(new T.TorusGeometry(2.854,.009,6,112),new T.MeshBasicMaterial({color:0x91dfff,toneMapped:false}))
  strip.rotation.x=Math.PI/2;strip.position.y=-.105
  disk.add(deck,rimMesh,strip)
  const road=new T.Group()
@@ -70,8 +67,8 @@ export async function vehicle(host,state){
  obj.rotation.x=-Math.PI/2;obj.position.set(x,-.048,i*2.05)
  ;(mat===halo?road:strokes).add(obj)
  }}}
- const pad=document.createElement('canvas');pad.width=isMobile?256:512;pad.height=isMobile?512:1024
- const c=pad.getContext('2d');if(isMobile)c.scale(.5,.5)
+ const pad=document.createElement('canvas');pad.width=512;pad.height=1024
+ const c=pad.getContext('2d')
  c.filter='blur(42px)';c.fillStyle='#0a14299c';c.fillRect(89,113,334,798)
  c.filter='blur(16px)';c.fillStyle='#071022bb';c.fillRect(110,151,292,722)
  for(const x of [111,401])for(const y of [260,735])c.fillRect(x-28,y-42,56,84)
@@ -88,6 +85,7 @@ export async function vehicle(host,state){
  const part=name.match(/^(?:EXT|INT)_(?:DOOR_(FL|FR|RL|RR)|TRUNK_LID|BACK_SHELF)_/)
  if(part)panels.push({o,k:part[1]||(name.includes('BACK_SHELF')?'shelf':'boot'),q:o.quaternion.clone(),a:0})
  if(o.material?.name.match(/^Glow_(DRL|Red)/))lamps.push(o.material)
+ if(o.material&&/Door|Trunk|Shelf/i.test(name))o.material.side=T.DoubleSide
  })
  const canvas=renderer.domElement
  canvas.setAttribute('aria-label','아테온 V7 · 드래그로 회전, 휠로 확대')

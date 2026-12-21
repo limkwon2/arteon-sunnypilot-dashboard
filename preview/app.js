@@ -3,7 +3,7 @@ import {mountHUD} from './hud.js'
 import {setupNav} from './motion.js'
 import marks from './brand.js'
 document.querySelectorAll('[data-brand]').forEach(el=>el.src=marks[el.dataset.brand])
-import {vehicle} from './vehicle.js?v=20261221-9'
+import {vehicle} from './vehicle.js?v=20261221-10'
 const $=s=>document.querySelector(s), icon=n=>'<i data-lucide="'+n+'"></i>',icons=()=>lucide.createIcons()
 const names=['차량','여정','리플레이','인사이트','진단'],symbols=['car-front','route','clapperboard','chart-no-axes-combined','activity']
 const pages=[...document.querySelectorAll('section')],dialog=$('dialog')
@@ -92,9 +92,14 @@ function simulate(){
  $('#lamp').onclick=()=>{$('#lights').click();simulate()}
  dialog.querySelectorAll('[data-door]').forEach(b=>b.onclick=()=>{let k=b.dataset.door;state.drive=false;state.speed=0;state[k]=!state[k];update();b.textContent=state[k]?'열림':'닫힘';b.classList.toggle('active',state[k])})
 }
-$('#settings').onclick=$('#doors').onclick=$('#net').onclick=simulate
-$('#drive').onclick=()=>{state.drive=!state.drive;state.speed=state.drive?78:0;opened().forEach(k=>state[k]=false);update()}
-$('#lights').onclick=()=>{state.light=!state.light;update()}
+if(LIVE_MODE){
+ $('#settings').hidden=true
+ for(const sel of ['#net','#doors','#drive','#lights']){const el=$(sel);if(el)el.style.cursor='default'}
+}else{
+ $('#settings').onclick=$('#doors').onclick=$('#net').onclick=simulate
+ $('#drive').onclick=()=>{state.drive=!state.drive;state.speed=state.drive?78:0;opened().forEach(k=>state[k]=false);update()}
+ $('#lights').onclick=()=>{state.light=!state.light;update()}
+}
 function overview(){
  if(!trips.length){$('#summary').innerHTML='<div class="panel glass" style="padding:24px;text-align:center">수신된 주행 기록이 없습니다.</div>';return}
  const ft=trips[sel]||trips[0],highlight=idx[ft.id?.slice(0,8)]?.jump||[0,0]
@@ -411,6 +416,8 @@ async function pollLive(){
    state.drive=!!(st.online&&(v.driving||v.onroad))
    state.speed=state.drive?Math.round(v.speed_kph||0):0
    state.op=!!(state.drive&&v.enabled)
+   state.FL=!!v.door_driver_open;state.FR=!!v.door_passenger_open;state.RL=!!v.door_rear_driver_open;state.RR=!!v.door_rear_passenger_open;state.boot=!!v.trunk_open
+   if(v.low_beam_on!==undefined)state.light=!!v.low_beam_on
    update()
   }
  }catch{}
