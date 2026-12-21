@@ -18,7 +18,7 @@ const data=LIVE_MODE
 const trips=(Array.isArray(data[0])?data[0]:[]).map(e=>e?.data||e).filter(t=>t&&t.started_at&&Array.isArray(t.route)&&t.route.length).reverse(),events=data[1]||{},idx=data[2]||{}
 const colors=['#286ef2','#04ae8b','#f49c19','#b570ee','#ee628b','#00a5c8','#8656ec','#f16a37']
 const sum=fn=>trips.reduce((a,t)=>a+fn(t),0),km=t=>+(t.distance_m/1000).toFixed(2),total=(sum(t=>t.distance_m)/1000).toFixed(1)
-const time=t=>t.slice(11,16),clock=s=>[Math.floor(s/60),Math.floor(s%60)].map(x=>String(x).padStart(2,'0')).join(':'),dur=s=>Math.floor(s/3600)?Math.floor(s/3600)+'시간 '+Math.floor(s/60%60)+'분':clock(s),pt=p=>[p.latitude,p.longitude],coords=t=>t.route.map(pt)
+const time=t=>new Date(Date.parse(t)+32400000).toISOString().slice(11,16),clock=s=>[Math.floor(s/60),Math.floor(s%60)].map(x=>String(x).padStart(2,'0')).join(':'),dur=s=>Math.floor(s/3600)?Math.floor(s/3600)+'시간 '+Math.floor(s/60%60)+'분':clock(s),pt=p=>[p.latitude,p.longitude],coords=t=>t.route.map(pt)
 const selectTrip=()=>`<select aria-label="주행 세션" id="pick">${trips.map((t,i)=>`<option value="${i}" ${i===sel?'selected':''}>세션 ${i+1}  ·  ${time(t.started_at)} – ${time(t.ended_at)}  ·  ${km(t)} km</option>`).join('')}</select>`
 const heading=(name,extra='')=>`<div class="split title"><div><div class="kicker">SUNNYPILOT &nbsp; / &nbsp; ${LIVE_MODE?'LIVE ONLINE':'2026.12.19'}</div><h2>${name}</h2></div><div class="row">${extra}</div></div>`
 const rows=obj=>Object.entries(obj).map(([k,v])=>`<div class="data split"><span>${k}</span><b>${v}</b></div>`).join('')
