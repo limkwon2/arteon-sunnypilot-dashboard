@@ -52,8 +52,9 @@ export function mountHUD(video,canvas,button,onSpeed){
  rows=[];cluster=[];failed=false;erase();label()
  canvas.dataset.key=file
  try{
- const hudPrefix=location.search.includes('ha')?'hud/':'/hud/'
- const res=await fetch(hudPrefix+file+'.json?v=4',{signal:ctrl.signal})
+ const q=new URLSearchParams(location.search)
+ const hudUrl=q.get('mode')==='live'?`../media/${file}.hud.json?v=4`:(q.has('ha')?`hud/${file}.json?v=4`:`/hud/${file}.json?v=4`)
+ const res=await fetch(hudUrl,{signal:ctrl.signal})
  if(!res.ok)throw Error('HUD '+res.status)
  const data=await res.json()
  if(dead||key!==file)return
