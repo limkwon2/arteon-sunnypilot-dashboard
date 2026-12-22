@@ -214,7 +214,7 @@ function go(n,highlight=n===2&&page===0){
  if(n===3)stats()
  if(n===4)health()
  if($('#datePick'))$('#datePick').onclick=e=>{e.stopPropagation();openCalendar(e.currentTarget)}
- glide(pages[n],enter);window.scrollTo(0,0);icons()
+ glide(pages[n],enter);document.body.scrollTo?.(0,0);window.scrollTo(0,0);icons()
 }
 document.addEventListener('click',e=>{let el=e.target.closest('[data-go]');if(el)go(+el.dataset.go)})
 function baseLayer(target,mini=false){
@@ -583,6 +583,7 @@ async function pollLive(){
    state.FL=!!v.door_driver_open;state.FR=!!v.door_passenger_open;state.RL=!!v.door_rear_driver_open;state.RR=!!v.door_rear_passenger_open;state.boot=!!v.trunk_open
    if(v.low_beam_on!==undefined)state.light=!!v.low_beam_on
    update()
+   if(page===4){const h2=$('#health .healthHero h2');if(h2)h2.textContent=liveState?.online?(state.drive?'주행 중':'주차 중 · 온라인'):'오프라인 (수신 대기)'}
   }
    await syncLiveWeather()
  }catch{}finally{polling=false}
