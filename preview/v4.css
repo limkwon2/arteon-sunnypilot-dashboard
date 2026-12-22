@@ -49,9 +49,9 @@ html.dark .rlineText{background:rgba(255,255,255,.12);color:#f1f5f9}
   main{padding-left:3%;padding-bottom:110px}
 }
 
-/* Hide native video placeholder until first frame loads */
-#feature video.art,#viewport video#film{opacity:0;transition:opacity .32s ease}
-#feature video.art.ready,#viewport video#film.ready{opacity:1}
+/* Hide native video placeholder on Car feature card until first frame loads */
+#feature video.art{opacity:0;transition:opacity .32s ease}
+#feature video.art.ready{opacity:1}
 #feature{background-image:radial-gradient(circle at 82% 48%,rgba(53,255,158,.14),rgba(40,110,242,.12) 45%,transparent 75%)}
 #viewport{background:radial-gradient(ellipse at 50% 42%,#132744 0%,#081220 72%)}
 

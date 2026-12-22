@@ -294,7 +294,7 @@ function studio(highlight){
  const moment=m.jump?parts.find(p=>p.i===m.jump[0]).sec+m.jump[1]:0
  let sec=highlight?moment:0,playing=false,rate=1,key='',last=0,frame=0,alive=true
  $('#studio').innerHTML=heading('리플레이 스튜디오',selectTrip())+`<div class="stack">
- <div class="panel glass stack"><div class="cols"><div id="viewport"><video playsinline muted id="film" onloadeddata="this.classList.add('ready')"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas><button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
+ <div class="panel glass stack"><div class="cols"><div id="viewport"><video playsinline muted id="film"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas><button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
  <div><div class="split wrap"><b id="stamp"></b><small id="clip"></small><div class="row"><button id="hudToggle" title="sunnypilot 로그 기반 HUD 켜기 / 끄기">HUD</button>${m.jump?'<button id="moment">보조 주행 장면</button>':''}<button id="full" aria-label="영상 전체 화면">${icon('maximize')}</button></div></div>
  <input aria-label="재생 위치" type="range" id="seek" min="0" max="${duration}" step=".1">
  <div class="split wrap"><div class="row"><button id="back">−10초</button><button id="play" class="primary">재생</button><button id="next">+10초</button><select id="rate" aria-label="재생 배속">${[.5,1,2,4,8,16].map(v=>`<option value="${v}" ${v===1?'selected':''}>${v}×</option>`).join('')}</select></div>
