@@ -11,7 +11,7 @@ const pages=[...document.querySelectorAll('section')],dialog=$('dialog')
 $('nav').innerHTML=names.map((n,i)=>`<button data-go="${i}">${icon(symbols[i])}${n}</button>`).join('')
 const glide=setupNav($('nav'))
 const params=new URLSearchParams(location.search)
-const HA_DEV=params.has('ha'),LIVE_MODE=params.get('mode')==='live',NO_MOCK=HA_DEV||LIVE_MODE
+const HA_DEV=params.has('ha'),LIVE_MODE=params.get('mode')==='live',FORCE_EMPTY=params.has('empty'),PARAM_DATE=params.get('date'),NO_MOCK=HA_DEV||LIVE_MODE
 let liveState=null
 const LIVE_API='/api/sunnypilot_arteon/live/',MEDIA_API='/api/sunnypilot_arteon/media/'
 const ARCHIVE='/api/sunnypilot_arteon/archive/'
@@ -22,9 +22,9 @@ const data=LIVE_MODE
  :await Promise.all(['today-trips','today-events','index'].map(k=>fetch((HA_DEV?ARCHIVE+'index/':'')+k+'.json').then(r=>r.ok?r.json():(k==='today-trips'?[]:{})).catch(()=>k==='today-trips'?[]:{})))
 const allTrips=(Array.isArray(data[0])?data[0]:[]).map(e=>e?.data||e).filter(t=>t&&t.started_at&&Array.isArray(t.route)&&t.route.length).sort((a,b)=>Date.parse(a.started_at)-Date.parse(b.started_at)),events=data[1]||{},idx=data[2]||{}
 const kstDay=t=>new Date(Date.parse(t)+32400000).toISOString().slice(0,10),todayKst=new Date(Date.now()+32400000).toISOString().slice(0,10)
-const tripDates=new Set([...(data[3]||[]),...allTrips.map(t=>kstDay(t.started_at))])
-const allDates=[...new Set([todayKst,...tripDates])].sort().reverse()
-let selDate=todayKst,trips=LIVE_MODE?allTrips.filter(t=>kstDay(t.started_at)===selDate):allTrips
+const tripDates=new Set([...(data[3]||[]),...(FORCE_EMPTY?[]:allTrips.map(t=>kstDay(t.started_at))),...(HA_DEV&&FORCE_EMPTY?['2026-12-19']:[])])
+const allDates=[...new Set([todayKst,...(PARAM_DATE?[PARAM_DATE]:[]),...tripDates])].sort().reverse()
+let selDate=PARAM_DATE||todayKst,trips=FORCE_EMPTY?[]:(LIVE_MODE?allTrips.filter(t=>kstDay(t.started_at)===selDate):allTrips)
 const colors=['#286ef2','#04ae8b','#f49c19','#b570ee','#ee628b','#00a5c8','#8656ec','#f16a37']
 const sum=fn=>trips.reduce((a,t)=>a+fn(t),0),km=t=>+(t.distance_m/1000).toFixed(2)
 let total=(sum(t=>t.distance_m)/1000).toFixed(1)
@@ -43,9 +43,12 @@ const coords=t=>{
  const bwd=[];let cur=src[anchor];for(let i=anchor-1;i>=0;i--)if(ok(src[i],cur)){bwd.push(src[i]);cur=src[i]}
  return [...bwd.reverse(),...fwd].map(pt)
 }
-const selectDate=()=>LIVE_MODE?`<button type="button" class="dateTrigger" id="datePick" aria-label="주행 날짜" aria-expanded="false">${icon('calendar')}<span>${selDate.replaceAll('-','.')}${selDate===todayKst?' (오늘)':''}</span>${icon('chevron-down')}</button>`:''
+const selectDate=()=>(LIVE_MODE||FORCE_EMPTY)?`<button type="button" class="dateTrigger" id="datePick" aria-label="주행 날짜" aria-expanded="false">${icon('calendar')}<span>${selDate.replaceAll('-','.')}${selDate===todayKst?' (오늘)':''}</span>${icon('chevron-down')}</button>`:''
 const selectTrip=()=>`<select aria-label="주행 세션" id="pick">${trips.map((t,i)=>`<option value="${i}" ${i===sel?'selected':''}>세션 ${i+1}  ·  ${time(t.started_at)} – ${time(t.ended_at)}  ·  ${km(t)} km</option>`).join('')}</select>`
-const heading=(name,extra='')=>`<div class="split title"><div><div class="kicker">SUNNYPILOT &nbsp; / &nbsp; ${LIVE_MODE?selDate:'2026.12.19'}</div><h2>${name}</h2></div><div class="row">${selectDate()}${extra}</div></div>`
+const emptyDayLabel=()=>selDate===todayKst?`오늘(${selDate.slice(5).replace('-','.')})`:selDate.replaceAll('-','.')
+const hudStandbySvg=()=>`<svg class="spArtSvg" viewBox="0 0 420 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="spPathG" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#35ff9e" stop-opacity=".75"/><stop offset="65%" stop-color="#3898ff" stop-opacity=".45"/><stop offset="100%" stop-color="#3898ff" stop-opacity="0"/></linearGradient><linearGradient id="spLaneG" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#9cc6ff" stop-opacity=".45"/><stop offset="100%" stop-color="#9cc6ff" stop-opacity="0"/></linearGradient></defs><path d="M55 220 L178 96 M365 220 L242 96" stroke="url(#spLaneG)" stroke-width="2" stroke-dasharray="8 8" fill="none"/><path d="M120 220 L194 96 M300 220 L226 96" stroke="url(#spLaneG)" stroke-width="2.5" fill="none"/><path d="M158 220 Q206 142 210 96 Q214 142 262 220 Z" fill="url(#spPathG)"/><circle cx="210" cy="96" r="24" fill="none" stroke="rgba(124,247,196,.24)" stroke-width="1.5"/></svg>`
+const mapStandbySvg=()=>`<svg class="spArtSvg" viewBox="0 0 420 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M40 180 Q130 110 210 132 T380 56" stroke="rgba(40,110,242,.38)" stroke-width="3" stroke-dasharray="7 7" fill="none"/><circle cx="380" cy="56" r="7" fill="#286ef2" fill-opacity=".7"/><circle cx="380" cy="56" r="16" fill="none" stroke="rgba(40,110,242,.28)" stroke-width="2"/></svg>`
+const heading=(name,extra='')=>`<div class="split title"><div><div class="kicker">SUNNYPILOT &nbsp; / &nbsp; ${(LIVE_MODE||FORCE_EMPTY)?selDate:'2026.12.19'}</div><h2>${name}</h2></div><div class="row">${selectDate()}${extra}</div></div>`
 const rows=obj=>Object.entries(obj).map(([k,v])=>`<div class="data split"><span>${k}</span><b>${v}</b></div>`).join('')
 const panel=(title,html)=>`<div class="panel glass"><h3>${title}</h3>${html}</div>`
 let sel=LIVE_MODE?Math.max(0,trips.length-1):Math.min(6,Math.max(0,trips.length-1)),page=0,model,map,clean=()=>{}
@@ -53,7 +56,7 @@ async function setDate(d){
  selDate=d
  const rows=LIVE_MODE?await dayTrips(d).catch(()=>[]):null
  if(selDate!==d)return
- trips=LIVE_MODE?rows.map(e=>e?.data||e).filter(t=>t?.route?.length).sort((a,b)=>Date.parse(a.started_at)-Date.parse(b.started_at)):allTrips
+ trips=LIVE_MODE?rows.map(e=>e?.data||e).filter(t=>t?.route?.length).sort((a,b)=>Date.parse(a.started_at)-Date.parse(b.started_at)):(HA_DEV&&d==='2026-12-19'?allTrips:[])
  total=(sum(t=>t.distance_m)/1000).toFixed(1);sel=Math.max(0,trips.length-1)
  overview();update();if(page)go(page)
 }
@@ -139,9 +142,10 @@ let clearMini=()=>{}
 function overview(){
  clearMini();clearMini=()=>{}
  if(!trips.length){
-  const emptyMsg=LIVE_MODE?`${selDate===todayKst?'오늘('+selDate.slice(5)+')':'선택일('+selDate.slice(5)+')'} 주행 기록 대기 중`:'수신된 주행 기록이 없습니다.'
-  $('#summary').innerHTML=`<button class="glass" data-go="1"><span><label>${icon('map-pinned')}하루 여정 ${icon('arrow-up-right')}</label><div class="big">0.0<small>km</small></div><small>${emptyMsg} · 날짜 선택 보기 ↗</small></span></button>`
-  return
+  const emptyMsg=(LIVE_MODE||FORCE_EMPTY)?`${emptyDayLabel()} 주행 기록 대기 중`:'수신된 주행 기록이 없습니다.'
+  $('#summary').innerHTML=`<button class="glass" data-go="1"><span><label>${icon('map-pinned')}하루 여정 ${icon('arrow-up-right')}</label><div class="big">0.0<small>km</small></div><small>${emptyMsg} · 날짜 선택 보기 ↗</small></span><div class="art">${mapStandbySvg()}</div></button>
+  <button class="glass emptyFeature" id="feature" data-go="2"><div class="art">${hudStandbySvg()}</div><span><label>${icon('clapperboard')}주행 리플레이 ${icon('arrow-up-right')}</label><div class="big">대기 중</div><small>주행 시작 시 자동 업로드 · 리플레이 보기</small></span><span class="play">${icon('play')}</span></button>`
+  icons();return
  }
  const ft=trips[sel]||trips[0],highlight=idx[ft.id?.slice(0,8)]?.jump||[0,0]
  const poster=ft.id.slice(0,8)+'_'+highlight[0]+'.mp4#t='+highlight[1]
@@ -149,7 +153,7 @@ function overview(){
  const evCount=(events[ft.id]||[]).length
  $('#summary').innerHTML=`<button class="glass" data-go="1"><span><label>${icon('map-pinned')}하루 여정 ${icon('arrow-up-right')}</label><div class="big">${total}<small>km</small></div><small>${LIVE_MODE?selDate.slice(5).replace('-','월 ')+'일':'12월 19일'} &nbsp; · &nbsp; ${trips.length}회 &nbsp; · &nbsp; ${dur(sum(t=>t.duration_s||0))}</small></span>
  <div class="art" id="miniMap"></div></button>
- <button class="glass" id="feature"><video class="art" playsinline muted preload="auto" src="${prefix}${poster}"></video><span><label>${icon('clapperboard')}주행 리플레이 ${icon('arrow-up-right')}</label><div class="big">${time(ft.started_at)} <small>– ${time(ft.ended_at)}</small></div><small>세션 ${sel+1} &nbsp; · &nbsp; ${km(ft)} km${evCount?` &nbsp; · &nbsp; 이벤트 ${evCount}개`:''}</small></span><span class="play">${icon('play')}</span></button>`
+ <button class="glass" id="feature"><video class="art" playsinline muted preload="auto" src="${prefix}${poster}" onloadeddata="this.classList.add('ready')"></video><span><label>${icon('clapperboard')}주행 리플레이 ${icon('arrow-up-right')}</label><div class="big">${time(ft.started_at)} <small>– ${time(ft.ended_at)}</small></div><small>세션 ${sel+1} &nbsp; · &nbsp; ${km(ft)} km${evCount?` &nbsp; · &nbsp; 이벤트 ${evCount}개`:''}</small></span><span class="play">${icon('play')}</span></button>`
  const mini=L.map('miniMap',{preferCanvas:true,attributionControl:false,zoomControl:false,dragging:false,scrollWheelZoom:false,boxZoom:false,doubleClickZoom:false,touchZoom:false,keyboard:false,zoomSnap:.25})
  mini.fitBounds(trips.flatMap(coords),{paddingTopLeft:[48,14],paddingBottomRight:[13,16]})
  baseLayer(mini,true)
@@ -216,7 +220,10 @@ function go(n,highlight=n===2&&page===0){
  if($('#datePick'))$('#datePick').onclick=e=>{e.stopPropagation();openCalendar(e.currentTarget)}
  glide(pages[n],enter);document.body.scrollTo?.(0,0);window.scrollTo(0,0);icons()
 }
-document.addEventListener('click',e=>{let el=e.target.closest('[data-go]');if(el)go(+el.dataset.go)})
+document.addEventListener('click',e=>{
+ let el=e.target.closest('[data-go]');if(el)go(+el.dataset.go)
+ let cal=e.target.closest('[data-open-cal]');if(cal){e.stopPropagation();openCalendar($('#datePick')||cal)}
+})
 function baseLayer(target,mini=false){
  const credit=L.control.attribution({prefix:false}).addTo(target)
  const layer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
@@ -238,7 +245,10 @@ function pin(pos,text,color,size=28){
  return L.marker(pos,{icon:L.divIcon({className:'',iconSize:[size,size],html:`<div class="pin" style="background:${color};color:white;width:${size}px;height:${size}px">${text}</div>`})}).addTo(map)
 }
 function journey(){
- if(!trips.length){$('#journey').innerHTML=heading('하루 여정')+'<div class="panel glass" style="padding:36px;text-align:center">선택한 날짜('+selDate+')에 수신된 주행 기록이 없습니다. 상단에서 다른 날짜를 선택할 수 있습니다.</div>';return}
+ if(!trips.length){
+  $('#journey').innerHTML=heading('하루 여정')+`<div class="panel glass emptyHero"><div class="emptyVisual">${mapStandbySvg()}</div><div class="kicker">JOURNEY ARCHIVE · ${selDate}</div><h3>기록된 여정이 없습니다</h3><p>${emptyDayLabel()}에는 수신된 주행 세션이 없습니다. 주행이 시작되면 경로와 주차 위치가 자동으로 그려집니다.</p><div class="row wrap">${(LIVE_MODE||FORCE_EMPTY)?`<button class="primary" data-open-cal>${icon('calendar')} 다른 날짜 선택</button>`:''}<button data-go="0">${icon('car-front')} 차량 화면으로</button></div></div>`
+  return
+ }
  $('#journey').innerHTML=heading('하루 여정',`<button id="all">전체 경로</button><button id="park">${icon('circle-parking')} 최종 주차</button>`)+`
  <div class="cols"><div class="stack"><div id="atlas" class="map"></div><div id="detail" class="panel glass"></div></div>
  <div class="panel glass"><div class="split"><h3>주행 세션 ${trips.length}</h3><b>${total} km</b></div>${trips.map((t,i)=>`<button class="entry" data-trip="${i}"><i style="background:${colors[i%colors.length]}"></i>${i+1} &nbsp; ${time(t.started_at)} – ${time(t.ended_at)}<small>${km(t)} km</small>${icon('chevron-right')}</button>`).join('')}</div></div>`
@@ -265,7 +275,12 @@ function journey(){
 const sensors=[['속도','speed','km/h'],['엔진','rpm','rpm'],['터보 부스트','boost_bar','bar'],['DSG','gear',''],['냉각수','coolant_c','°C'],['엔진 오일','oil_c','°C'],['미션 오일','dsg_c','°C'],['횡 G','lat_g','g'],['종 G','lon_g','g'],['DPF 재생 후','dpf','km'],['엔진 부하','load_pct','%'],['페달','pedal_pct','%'],['토크','torque_nm','Nm'],['흡기','intake_c','°C'],['연료 소모','fuel_lph','L/h']]
 const eventColors={attention:'#f05b78',speed:'#328af6',lane:'#08b899',engage:'#ec9a20'}
 function studio(highlight){
- if(!trips.length){$('#studio').innerHTML=heading('리플레이 스튜디오')+'<div class="panel glass" style="padding:36px;text-align:center">수신된 주행 세션이 없습니다.</div>';return}
+ if(!trips.length){
+  const lv=liveState?.values||{}
+  const stPill=LIVE_MODE?(liveState?.online?`주차 · 온라인 · ${lv.comma_network_type||'—'}${lv.aux_voltage!=null?' · '+Number(lv.aux_voltage).toFixed(2)+' V':''}`:'콤마4 수신 대기'):(FORCE_EMPTY?`DEV · ${selDate} 빈 날짜 모드`:'STANDBY')
+  $('#studio').innerHTML=heading('리플레이 스튜디오')+`<div class="standbyViewport panel glass"><div class="standbyBg">${hudStandbySvg()}</div><div class="standbyTop"><span class="standbyPill">STANDBY · ${selDate}</span><span class="standbyPill ${liveState?.online?'ok':''}">${stPill}</span></div><div class="standbyCenter"><div class="standbyIcon">${icon('clapperboard')}</div><h3>${emptyDayLabel()} 주행 영상이 없습니다</h3><p>주행이 시작되면 1분 단위 qcamera 영상과 20Hz sunnypilot HUD가 자동으로 동기화됩니다.</p><div class="row wrap">${(LIVE_MODE||FORCE_EMPTY)?`<button class="primary" data-open-cal>${icon('calendar')} 주행 날짜 선택</button>`:''}<button data-go="0">${icon('car-front')} 차량으로</button></div></div></div>`
+  return
+ }
  const t=trips[sel]||trips[0],id=t.id.slice(0,8),m=idx[id]||{parts:[]},duration=t.duration_s||60
  const start=Date.parse(t.started_at),at=p=>(Date.parse(p.timestamp)-start)/1000
  let parts=m.parts?.length
@@ -278,7 +293,7 @@ function studio(highlight){
  const moment=m.jump?parts.find(p=>p.i===m.jump[0]).sec+m.jump[1]:0
  let sec=highlight?moment:0,playing=false,rate=1,key='',last=0,frame=0,alive=true
  $('#studio').innerHTML=heading('리플레이 스튜디오',selectTrip())+`<div class="stack">
- <div class="panel glass stack"><div class="cols"><div id="viewport"><video playsinline muted id="film"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas><button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
+ <div class="panel glass stack"><div class="cols"><div id="viewport"><video playsinline muted id="film" onloadeddata="this.classList.add('ready')"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas><button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
  <div><div class="split wrap"><b id="stamp"></b><small id="clip"></small><div class="row"><button id="hudToggle" title="sunnypilot 로그 기반 HUD 켜기 / 끄기">HUD</button>${m.jump?'<button id="moment">보조 주행 장면</button>':''}<button id="full" aria-label="영상 전체 화면">${icon('maximize')}</button></div></div>
  <input aria-label="재생 위치" type="range" id="seek" min="0" max="${duration}" step=".1">
  <div class="split wrap"><div class="row"><button id="back">−10초</button><button id="play" class="primary">재생</button><button id="next">+10초</button><select id="rate" aria-label="재생 배속">${[.5,1,2,4,8,16].map(v=>`<option value="${v}" ${v===1?'selected':''}>${v}×</option>`).join('')}</select></div>
@@ -456,6 +471,16 @@ function donut(label,sub,items){
  return `<div class="wheelChart"><div class="pie" style="background:conic-gradient(${slices})"><div><b>${label}</b><small>${sub}</small></div></div><div>${items.map(([k,v],i)=>`<div class="split"><span><i style="background:${colors[i]}"></i>${k}</span><b>${v.toFixed(1).replace(/\.0$/,'')}%</b></div>`).join('')}</div></div>`
 }
 function stats(){
+ if(!trips.length){
+  $('#stats').innerHTML=heading('주행 인사이트',(LIVE_MODE||FORCE_EMPTY)?`<button class="primary" data-open-cal>${icon('calendar')} 다른 날짜 선택</button>`:'<button data-go="0">차량 보기 ↗</button>')+`
+  <div class="stack"><div class="panel glass emptyHero" style="min-height:200px"><div class="kicker">DRIVING INSIGHTS · ${selDate}</div><h3>${emptyDayLabel()} 주행 통계 대기 중</h3><p>주행이 완료되면 세션별 거리·시간, 보조 주행 비율, DSG 기어 및 엔진 회전수 분포가 자동으로 집계됩니다.</p></div>
+  <div class="emptyStatsGrid">
+   <div class="panel glass emptyMetric"><h3>주행 보조</h3><div class="ghostRing">— %</div><small>OP / MADS 개입 비율 대기</small><div class="ghostBar"></div></div>
+   <div class="panel glass emptyMetric"><h3>디젤 연비 · 주행</h3><div class="big">0.0 <small>km</small></div><small>주행 후 평균 속도·거리 집계</small><div class="ghostBar"></div></div>
+   <div class="panel glass emptyMetric"><h3>DSG 기어 · RPM</h3><div class="big">—</div><small>실측 CAN 표본 수집 대기</small><div class="ghostBar"></div></div>
+  </div></div>`
+  return
+ }
  const seconds=sum(t=>t.duration_s||0),assist=sum(t=>t.assist?.assistDurationS||0),ratio=seconds?assist/seconds*100:0
  const samples=trips.flatMap(t=>t.session_telemetry||[]),gears=[...new Set(samples.map(s=>s.gear).filter(Boolean))].sort().map(k=>[k,samples.filter(s=>s.gear===k).length/samples.length*100])
  const top=gears.length?gears.slice().sort((a,b)=>b[1]-a[1])[0][0]:'—'
@@ -500,7 +525,7 @@ function health(){
  ${fold('cpu','ECU 및 차체','MQB · 2.0 TDI',rows({'플랫폼':'Volkswagen MQB','연료 계통':'디젤 · 66 L','엔진 오일 레벨':NO_MOCK?'—':'62.5%','외기 온도':NO_MOCK?'—':'5 °C','도로 경사':NO_MOCK?'—':'0.4%','12V 보조배터리':HA_DEV?'—':LIVE_MODE?(lv.aux_voltage!=null?Number(lv.aux_voltage).toFixed(2)+' V':'—'):volts()+' V','하향등':NO_MOCK?'—':(state.light?'켜짐':'꺼짐'),'도어 / 트렁크':NO_MOCK?'—':(open.map(k=>doors[k]).join(', ')||'닫힘')}))}
  ${fold('wind','DPF 재생 이력',NO_MOCK?'미수신':'재생 후 342 km',NO_MOCK?rows({'재생 상태':'미수신'}):rows({'재생 상태':'대기','마지막 재생 후':'342 km','평균 재생 간격':'548 km','평균 소요 시간':'14분','완료율 / 중단':'92% / 1회','12월 06일':'105,020 km · 14분','11월 27일':'104,472 km · 12분'}))}
  ${fold('radio','콤마4 장치',HA_DEV?'오프라인':LIVE_MODE?(liveState?.online?(lv.comma_network_type||'온라인'):'오프라인'):state.net,rows({'네트워크':HA_DEV?'미수신':LIVE_MODE?(lv.comma_network_type||'—')+' / '+(lv.comma_network_strength||'—'):state.net,'CPU / GPU':HA_DEV?'미수신':LIVE_MODE?((lv.comma_cpu_temperature_c??'—')+' °C / '+(lv.comma_gpu_temperature_c??'—')+' °C'):'—','메모리 / 저장 공간':HA_DEV?'미수신':LIVE_MODE?((lv.comma_memory_usage_percent??'—')+'% / 여유 '+(lv.comma_storage_free_percent??'—')+'%'):'—','GPS 정확도':HA_DEV?'—':LIVE_MODE?(lv.gps_accuracy_m!=null?lv.gps_accuracy_m+' m':'—'):'3.2 m','Reverse WSS':HA_DEV?'비활성':LIVE_MODE?'HA 원격 터미널 연동':'모의 연결 전용'}))}
- ${fold('history','기록 비교','주행 세션 '+trips.length+'건','<div class="row wrap">'+(trips.length?selectTrip():'')+'<button data-go="2">세션 텔레메트리 열기 ↗</button></div>')}
+ ${fold('history','기록 비교','주행 세션 '+trips.length+'건',trips.length?'<div class="row wrap">'+selectTrip()+'<button data-go="2">세션 텔레메트리 열기 ↗</button></div>':'<div class="row wrap"><small>'+emptyDayLabel()+' 주행 세션 없음</small>'+((LIVE_MODE||FORCE_EMPTY)?'<button data-open-cal>다른 날짜 선택 ↗</button>':'')+'</div>')}
  </div></div>`
  if($('#pick'))$('#pick').onchange=e=>sel=+e.target.value
  if($('#toggle'))$('#toggle').onclick=()=>$('#drive').click()
