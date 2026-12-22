@@ -331,6 +331,11 @@ function render(g,a,e,t,state,half,icbm,ratio){
  }
  label(speed==null?'–':Math.max(0,Math.round(speed)),1080,180,176)
  label('km/h',1080,290,66,500,'#ffffffc8')
+ if(e.alertType==='reverseGear/permanent'||e.alertText1==='Reverse'){
+  g.save();g.shadowColor='rgba(0,0,0,.78)';g.shadowBlur=12;g.shadowOffsetY=2
+  label('Reverse',1080,378,64,700,'#ffb366')
+  g.restore()
+ }
  const tex=wheel(lateral&&e.alertStatus===2?'#ff7300':state==='engaged'||state==='lat_only'?'#00ff40':'#fff')
  if(tex&&!e.alertSize){g.save();g.translate(168,1080/ratio-160);g.rotate(-(a[2]||0)*Math.PI/180);g.globalAlpha=state==='disengaged' ? .32 : 1;g.drawImage(tex,-78,-78,156,156);g.restore()}
  for(const side of ['left','right']){
@@ -350,15 +355,7 @@ function render(g,a,e,t,state,half,icbm,ratio){
  g.translate(0,(1080/ratio-1080)/2)
  if(e.alertSize){
  const isReverse=e.alertType==='reverseGear/permanent'||e.alertText1==='Reverse'
- if(isReverse){
-  g.save()
-  const rw=420,rh=110,rx=1080-rw/2,ry=875
-  box(rx,ry,rw,rh,32,'#0c1626c8');box(rx-2,ry-2,rw+4,rh+4,34,'#ffffff44',true)
-  box(rx+22,ry+23,64,64,18,'#fb90592e');box(rx+22,ry+23,64,64,18,'#fb9059a8',true)
-  g.font='700 40px Pretendard, HudInter, sans-serif';g.fillStyle='#ffb184';g.textBaseline='middle';g.textAlign='center';g.fillText('R',rx+54,ry+56)
-  g.font='600 46px Pretendard, HudInter, sans-serif';g.fillStyle='#f8fafc';g.textAlign='left';g.fillText('REVERSE',rx+110,ry+56)
-  g.restore()
- }else{
+ if(isReverse){}else{
   if(e.alertSize===3){g.translate(0,1080-1080/ratio);g.scale(1,1/ratio)}
   const full=e.alertSize===3,medium=e.alertSize===2,long=e.alertText1?.length>15
   const title=full?(long?132:177):medium?88:74,sub=full?88:66
