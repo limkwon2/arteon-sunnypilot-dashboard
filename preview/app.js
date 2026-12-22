@@ -60,7 +60,7 @@ async function setDate(d){
  total=(sum(t=>t.distance_m)/1000).toFixed(1);sel=Math.max(0,trips.length-1)
  overview();update();if(page)go(page)
 }
-const state={light:true,drive:false,speed:0,net:'cell4G',spin:!matchMedia('(prefers-reduced-motion: reduce)').matches},doors={FL:'운전석',FR:'조수석',RL:'뒷좌석 왼쪽',RR:'뒷좌석 오른쪽',boot:'트렁크'}
+const state={light:!LIVE_MODE,drive:false,speed:0,net:'cell4G',spin:!matchMedia('(prefers-reduced-motion: reduce)').matches},doors={FL:'운전석',FR:'조수석',RL:'뒷좌석 왼쪽',RR:'뒷좌석 오른쪽',boot:'트렁크'}
 const opened=()=>Object.keys(doors).filter(k=>state[k]),volts=()=>state.drive?14.32:12.64
 window.addEventListener('pagehide',e=>{if(!e.persisted)model?.dispose()})
 vehicle($('#car'),state).then(m=>model=m).catch(e=>{$('#car').textContent='WebGL 2를 사용할 수 없습니다. 브라우저의 그래픽 가속을 확인하세요.';console.error(e)})
@@ -99,6 +99,7 @@ function update(){
  const networkType=$('#net .networkType');if(networkType)networkType.textContent=String(state.net).slice(0,32)
  $('#drive').innerHTML=icon(state.drive?'circle-stop':'circle-parking')+(state.drive?'주행 중':'주차 중')
  $('#drive').classList.toggle('active',state.drive)
+ $('#doors').hidden=LIVE_MODE
  $('#doors').innerHTML=icon(opened().length?'lock-open':'lock-keyhole')+(opened().length?opened().length+'개 열림':'도어 잠김')
  $('#lights').innerHTML=icon('lightbulb')+'라이트'
  $('#lights').classList.toggle('active',state.light)
@@ -522,7 +523,7 @@ function health(){
  <div class="stack"><div class="healthHero ${offline||open.length?'warn':''}"><div class="statusIcon">${icon(offline?'wifi-off':open.length?'lock-open':'car-front')}</div><div><div class="kicker">${HA_DEV?'OFFLINE ARCHIVE · 2026.12.19':LIVE_MODE?'LIVE TELEMETRY · CELL/WIFI':'LOCAL SIMULATION'}</div><h2>${headline}</h2><small>${HA_DEV?'실시간 수신 대기 · 12V / DPF 미수신':LIVE_MODE?('콤마4 · '+(lv.comma_network_type||'—')+' · 12V '+(lv.aux_voltage!=null?Number(lv.aux_voltage).toFixed(2)+' V':'—')):'콤마4 · '+state.net+' &nbsp; / &nbsp; 12V 배터리 · '+volts()+' V &nbsp; / &nbsp; DPF 재생 대기'}</small></div></div>
  ${cockpit()}
  <div class="glass folds">
- ${fold('cpu','ECU 및 차체','MQB · 2.0 TDI',rows({'플랫폼':'Volkswagen MQB','연료 계통':'디젤 · 66 L','엔진 오일 레벨':NO_MOCK?'—':'62.5%','외기 온도':NO_MOCK?'—':'5 °C','도로 경사':NO_MOCK?'—':'0.4%','12V 보조배터리':HA_DEV?'—':LIVE_MODE?(lv.aux_voltage!=null?Number(lv.aux_voltage).toFixed(2)+' V':'—'):volts()+' V','하향등':NO_MOCK?'—':(state.light?'켜짐':'꺼짐'),'도어 / 트렁크':NO_MOCK?'—':(open.map(k=>doors[k]).join(', ')||'닫힘')}))}
+ ${fold('cpu','ECU 및 차체','MQB · 2.0 TDI',rows(LIVE_MODE?{'플랫폼':'Volkswagen MQB','연료 계통':'디젤 · 66 L','12V 보조배터리':lv.aux_voltage!=null?Number(lv.aux_voltage).toFixed(2)+' V':'—','하향등':state.light?'켜짐':'꺼짐'}:{'플랫폼':'Volkswagen MQB','연료 계통':'디젤 · 66 L','엔진 오일 레벨':NO_MOCK?'—':'62.5%','외기 온도':NO_MOCK?'—':'5 °C','도로 경사':NO_MOCK?'—':'0.4%','12V 보조배터리':HA_DEV?'—':volts()+' V','하향등':NO_MOCK?'—':(state.light?'켜짐':'꺼짐'),'도어 / 트렁크':NO_MOCK?'—':(open.map(k=>doors[k]).join(', ')||'닫힘')}))}
  ${fold('wind','DPF 재생 이력',NO_MOCK?'미수신':'재생 후 342 km',NO_MOCK?rows({'재생 상태':'미수신'}):rows({'재생 상태':'대기','마지막 재생 후':'342 km','평균 재생 간격':'548 km','평균 소요 시간':'14분','완료율 / 중단':'92% / 1회','12월 06일':'105,020 km · 14분','11월 27일':'104,472 km · 12분'}))}
  ${fold('radio','콤마4 장치',HA_DEV?'오프라인':LIVE_MODE?(liveState?.online?(lv.comma_network_type||'온라인'):'오프라인'):state.net,rows({'네트워크':HA_DEV?'미수신':LIVE_MODE?(lv.comma_network_type||'—')+' / '+(lv.comma_network_strength||'—'):state.net,'CPU / GPU':HA_DEV?'미수신':LIVE_MODE?((lv.comma_cpu_temperature_c??'—')+' °C / '+(lv.comma_gpu_temperature_c??'—')+' °C'):'—','메모리 / 저장 공간':HA_DEV?'미수신':LIVE_MODE?((lv.comma_memory_usage_percent??'—')+'% / 여유 '+(lv.comma_storage_free_percent??'—')+'%'):'—','GPS 정확도':HA_DEV?'—':LIVE_MODE?(lv.gps_accuracy_m!=null?lv.gps_accuracy_m+' m':'—'):'3.2 m','Reverse WSS':HA_DEV?'비활성':LIVE_MODE?'HA 원격 터미널 연동':'모의 연결 전용'}))}
  ${fold('history','기록 비교','주행 세션 '+trips.length+'건',trips.length?'<div class="row wrap">'+selectTrip()+'<button data-go="2">세션 텔레메트리 열기 ↗</button></div>':'<div class="row wrap"><small>'+emptyDayLabel()+' 주행 세션 없음</small>'+((LIVE_MODE||FORCE_EMPTY)?'<button data-open-cal>다른 날짜 선택 ↗</button>':'')+'</div>')}
@@ -598,15 +599,15 @@ async function pollLive(){
   const st=await fetch(LIVE_API+'state.json',{cache:'no-cache',credentials:'same-origin'}).then(r=>r.ok?r.json():null)
   if(st){
    liveState=st;const v=st.values||{}
-   const visual=JSON.stringify([st.online,v.comma_network_type,v.driving,v.onroad,v.speed_kph,v.enabled,v.door_driver_open,v.door_passenger_open,v.door_rear_driver_open,v.door_rear_passenger_open,v.trunk_open,v.low_beam_on,v.fuel_level_pct,v.fuel_liters,v.odometer_km,v.aux_voltage])
+   const visual=JSON.stringify([st.online,v.comma_network_type,v.driving,v.onroad,v.speed_kph,v.enabled,v.low_beam_on,v.fuel_level_pct,v.fuel_liters,v.odometer_km,v.aux_voltage])
    if(visual===lastVisual){await syncLiveWeather();return}
    lastVisual=visual
    state.net=st.online?(v.comma_network_type==='wifi'?'wifi':(v.comma_network_type||'cell4G')):'오프라인'
    state.drive=!!(st.online&&(v.driving||v.onroad))
    state.speed=state.drive?Math.round(v.speed_kph||0):0
    state.op=!!(state.drive&&v.enabled)
-   state.FL=!!v.door_driver_open;state.FR=!!v.door_passenger_open;state.RL=!!v.door_rear_driver_open;state.RR=!!v.door_rear_passenger_open;state.boot=!!v.trunk_open
-   if(v.low_beam_on!==undefined)state.light=!!v.low_beam_on
+   state.FL=state.FR=state.RL=state.RR=state.boot=false
+   state.light=!!(st.online&&v.onroad&&v.low_beam_on)
    update()
    if(page===4){const h2=$('#health .healthHero h2');if(h2)h2.textContent=liveState?.online?(state.drive?'주행 중':'주차 중 · 온라인'):'오프라인 (수신 대기)'}
   }
