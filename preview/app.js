@@ -524,7 +524,14 @@ function health(){
  ${cockpit()}
  <div class="glass folds">
  ${fold('cpu','ECU 및 차체','MQB · 2.0 TDI',rows(LIVE_MODE?{'플랫폼':'Volkswagen MQB','연료 계통':'디젤 · 66 L','12V 보조배터리':lv.aux_voltage!=null?Number(lv.aux_voltage).toFixed(2)+' V':'—','하향등':state.light?'켜짐':'꺼짐'}:{'플랫폼':'Volkswagen MQB','연료 계통':'디젤 · 66 L','엔진 오일 레벨':NO_MOCK?'—':'62.5%','외기 온도':NO_MOCK?'—':'5 °C','도로 경사':NO_MOCK?'—':'0.4%','12V 보조배터리':HA_DEV?'—':volts()+' V','하향등':NO_MOCK?'—':(state.light?'켜짐':'꺼짐'),'도어 / 트렁크':NO_MOCK?'—':(open.map(k=>doors[k]).join(', ')||'닫힘')}))}
- ${fold('wind','DPF 재생 이력',NO_MOCK?'미수신':'재생 후 342 km',NO_MOCK?rows({'재생 상태':'미수신'}):rows({'재생 상태':'대기','마지막 재생 후':'342 km','평균 재생 간격':'548 km','평균 소요 시간':'14분','완료율 / 중단':'92% / 1회','12월 06일':'105,020 km · 14분','11월 27일':'104,472 km · 12분'}))}
+ ${(()=>{
+  if(!NO_MOCK)return fold('wind','DPF 재생 이력','재생 후 342 km',rows({'재생 상태':'대기','마지막 재생 후':'342 km','평균 재생 간격':'548 km','평균 소요 시간':'14분','완료율 / 중단':'92% / 1회','12월 06일':'105,020 km · 14분','11월 27일':'104,472 km · 12분'}))
+  if(HA_DEV)return fold('wind','DPF 재생 이력','미수신',rows({'재생 상태':'미수신'}))
+  const dpfBrief=lv.dpf_regen_active?'재생 진행 중':(lv.dpf_since_regen_km!=null?'재생 후 '+Math.round(lv.dpf_since_regen_km)+' km':'수신 대기')
+  const dpfMap={'재생 상태':lv.dpf_regen_active?'재생 중':(lv.dpf_last_regen_odo_km!=null?'대기':'수신 대기'),'마지막 재생 후':lv.dpf_since_regen_km!=null?Math.round(lv.dpf_since_regen_km).toLocaleString()+' km':'—','마지막 재생 ODO':lv.dpf_last_regen_odo_km!=null?Math.round(lv.dpf_last_regen_odo_km).toLocaleString()+' km':'—','평균 재생 간격':lv.dpf_avg_interval_km!=null?Math.round(lv.dpf_avg_interval_km).toLocaleString()+' km':'—','다음 재생 예상':lv.dpf_remaining_km!=null?'약 '+Math.round(lv.dpf_remaining_km).toLocaleString()+' km 후':'—'}
+  for(const h of (lv.dpf_history||[])){if(h&&h.date)dpfMap[h.date]=(h.odo_km!=null?Number(h.odo_km).toLocaleString()+' km':'—')+(h.interval_km?' · 간격 '+Number(h.interval_km).toLocaleString()+' km':'')}
+  return fold('wind','DPF 재생 이력',dpfBrief,rows(dpfMap))
+ })()}
  ${fold('radio','콤마4 장치',HA_DEV?'오프라인':LIVE_MODE?(liveState?.online?(lv.comma_network_type||'온라인'):'오프라인'):state.net,rows({'네트워크':HA_DEV?'미수신':LIVE_MODE?(lv.comma_network_type||'—')+' / '+(lv.comma_network_strength||'—'):state.net,'CPU / GPU':HA_DEV?'미수신':LIVE_MODE?((lv.comma_cpu_temperature_c??'—')+' °C / '+(lv.comma_gpu_temperature_c??'—')+' °C'):'—','메모리 / 저장 공간':HA_DEV?'미수신':LIVE_MODE?((lv.comma_memory_usage_percent??'—')+'% / 여유 '+(lv.comma_storage_free_percent??'—')+'%'):'—','GPS 정확도':HA_DEV?'—':LIVE_MODE?(lv.gps_accuracy_m!=null?lv.gps_accuracy_m+' m':'—'):'3.2 m','Reverse WSS':HA_DEV?'비활성':LIVE_MODE?'HA 원격 터미널 연동':'모의 연결 전용'}))}
  ${fold('history','기록 비교','주행 세션 '+trips.length+'건',trips.length?'<div class="row wrap">'+selectTrip()+'<button data-go="2">세션 텔레메트리 열기 ↗</button></div>':'<div class="row wrap"><small>'+emptyDayLabel()+' 주행 세션 없음</small>'+((LIVE_MODE||FORCE_EMPTY)?'<button data-open-cal>다른 날짜 선택 ↗</button>':'')+'</div>')}
  </div></div>`
