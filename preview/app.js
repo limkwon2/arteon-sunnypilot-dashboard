@@ -533,8 +533,8 @@ function stats(){
  const ratio=curTrip?(sesIns?.ratio!=null?sesIns.ratio*100:(seconds?assist/seconds*100:0)):(dayAs?.ratio!=null?dayAs.ratio*100:(seconds?assist/seconds*100:0))
  const assistKmVal=curTrip?(sesIns?.assist_m!=null?(sesIns.assist_m/1000).toFixed(1):'0.0'):(dayAs?(dayAs.assist_m/1000).toFixed(1):null)
  const disengVal=curTrip?(sesIns?.disengagements||0):(dayAs?(dayAs.disengagements||0):null)
- const steerOvVal=curTrip?(sesIns?.steer_overrides||0):(dayAs?(dayAs.steer_overrides||0):null)
- const gasOvVal=curTrip?(sesIns?.gas_overrides||0):(dayAs?(dayAs.gas_overrides||0):null)
+ const steerOvVal=curTrip?(sesIns?.steer_overrides||0):(dayAs?.steer_overrides!=null?dayAs.steer_overrides:(dayIns?.sessions?dayIns.sessions.reduce((a,s)=>a+(s.steer_overrides||0),0):0))
+ const gasOvVal=curTrip?(sesIns?.gas_overrides||0):(dayAs?.gas_overrides!=null?dayAs.gas_overrides:(dayIns?.sessions?dayIns.sessions.reduce((a,s)=>a+(s.gas_overrides||0),0):0))
  const samples=(curTrip?[curTrip]:trips).flatMap(t=>t.session_telemetry||[]),gears=actIns?.gears?.length?actIns.gears:[...new Set(samples.map(s=>s.gear).filter(Boolean))].sort().map(k=>[k,samples.filter(s=>s.gear===k).length/samples.length*100])
  const top=gears.length?gears.slice().sort((a,b)=>b[1]-a[1])[0][0]:'—'
  const rpmNums=samples.map(s=>s.rpm).filter(x=>typeof x==='number')
