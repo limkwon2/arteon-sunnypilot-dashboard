@@ -404,10 +404,12 @@ function studio(highlight){
  pointer.setLatLng(point)
  if(!map.getBounds().contains(point))map.panTo(point,{animate:false})
  const a=t.session_telemetry?.[j]||{},b=t.session_telemetry?.[k]||a,ptRow=ptRows[Math.min(ptRows.length-1,Math.max(0,Math.round(offset*5)))]
+ const curSpd=frameSpeed??(r[j]&&r[k]?mix(r[j].speed_kph,r[k].speed_kph):0)
  for(const [,s] of sensors){
  const ptVal=ptRow?({rpm:ptRow[1],gear:ptRow[2],boost_bar:ptRow[3],pedal_pct:ptRow[4],fuel_lph:ptRow[6],coolant_c:ptRow[7],oil_c:ptRow[8],dsg_c:ptRow[9],lat_g:ptRow[10],lon_g:ptRow[11],load_pct:ptRow[12],torque_nm:ptRow[13],intake_c:ptRow[14]}[s]):null
  const hasVal=ptVal!=null||(a[s]!=null&&b[s]!=null)
- const value=s==='dpf'?'—':s==='gear'?(ptVal??a.gear??'—'):s==='speed'?(frameSpeed??(r[j]&&r[k]?mix(r[j].speed_kph,r[k].speed_kph):0)).toFixed(1):ptVal!=null?(typeof ptVal==='number'?ptVal.toFixed(s==='boost_bar'?2:s==='fuel_lph'?1:0):ptVal):hasVal?mix(a[s],b[s]).toFixed(s.includes('_g')||s==='boost_bar'?2:s==='fuel_lph'?1:0):'—'
+ const lph=s==='fuel_lph'?(ptVal??(hasVal?mix(a[s],b[s]):null)):null
+ const value=s==='dpf'?'—':s==='gear'?(ptVal??a.gear??'—'):s==='speed'?curSpd.toFixed(1):s==='fuel_lph'?(lph==null?'—':curSpd>=5?(lph>.05?Math.min(99.9,curSpd/lph).toFixed(1):'99.9'):'0.0'):ptVal!=null?(typeof ptVal==='number'?ptVal.toFixed(s==='boost_bar'?2:1&&0):ptVal):hasVal?mix(a[s],b[s]).toFixed(s.includes('_g')||s==='boost_bar'?2:0):'—'
  $('#'+s).textContent=value
  }
  instruments(sec/duration)
@@ -447,19 +449,21 @@ function studio(highlight){
 function dial(k,title,unit){
  return `<div class="meter"><svg viewBox="0 0 120 110"><circle cx="60" cy="60" r="50" pathLength="100"/><circle id="arc-${k}" cx="60" cy="60" r="50" pathLength="100"/></svg><div><b id="${k}"></b><small>${unit}</small></div><label>${title}</label></div>`
 }
-function read(k){
+function read(k,replay){
  const [title,,unit]=sensors.find(a=>a[1]===k)
- return `<div class="datum"><small>${title}</small><strong><span id="${k}"></span> <small>${unit}</small></strong></div>`
+ const lbl=(replay&&k==='fuel_lph')?'순간 연비':title
+ const u=(replay&&k==='fuel_lph')?'km/L':unit
+ return `<div class="datum"><small>${lbl}</small><strong><span id="${k}"></span> <small>${u}</small></strong></div>`
 }
 function trace(t){
  const points=t.route.map(p=>[(Date.parse(p.timestamp)-Date.parse(t.started_at))/10/t.duration_s,94-p.speed_kph*.83/Math.max(1,...t.route.map(q=>q.speed_kph))*100])
  return `<div class="traceBox"><div class="split"><label>주행 속도</label><small>최고 ${Math.max(...t.route.map(p=>p.speed_kph)).toFixed(0)} km/h</small></div><div id="trace" tabindex="0" role="slider" aria-label="속도 그래프에서 재생 위치 선택" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="blueFill" x2="0" y2="1"><stop stop-color="var(--blue)" stop-opacity=".42"/><stop offset="1" stop-color="var(--blue)" stop-opacity="0"/></linearGradient></defs><polygon points="0,100 ${points.join(' ')} 100,100" fill="url(#blueFill)"/><polyline points="${points.join(' ')}" fill="none" stroke="var(--blue)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><i></i></div><div class="split"><small>${time(t.started_at)}</small><small>${time(t.ended_at)}</small></div></div>`
 }
 function cockpit(t){
- return `<div class="glass instruments"><div class="meters">${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}<div class="gearRead">${read('gear')}${read('boost_bar')}</div></div>
- ${t?trace(t):`<div class="thermal"><label>${icon('thermometer')}유체 온도</label><div class="tempRow">${['coolant_c','oil_c','dsg_c'].map(read).join('')}</div></div>`}
- <div class="gBox"><div class="scope"><i></i></div><div>${read('lat_g')}${read('lon_g')}</div></div>
- <details class="sensors"><summary>센서 상세 <small>${t?'온도 · 부하 · 토크 · 연료 · DPF':'부하 · 토크 · 연료 · DPF'}</small></summary><div class="sensorList">${[...(t?['coolant_c','oil_c','dsg_c']:[]),'load_pct','pedal_pct','torque_nm','intake_c','fuel_lph','dpf'].map(read).join('')}</div></details></div>`
+ return `<div class="glass instruments"><div class="meters">${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}<div class="gearRead">${read('gear',!!t)}${read('boost_bar',!!t)}</div></div>
+ ${t?trace(t):`<div class="thermal"><label>${icon('thermometer')}유체 온도</label><div class="tempRow">${['coolant_c','oil_c','dsg_c'].map(k=>read(k,false)).join('')}</div></div>`}
+ <div class="gBox"><div class="scope"><i></i></div><div>${read('lat_g',!!t)}${read('lon_g',!!t)}</div></div>
+ <details class="sensors"><summary>센서 상세 <small>${t?'온도 · 부하 · 토크 · 연비 · DPF':'부하 · 토크 · 연료 · DPF'}</small></summary><div class="sensorList">${[...(t?['coolant_c','oil_c','dsg_c']:[]),'load_pct','pedal_pct','torque_nm','intake_c','fuel_lph','dpf'].map(k=>read(k,!!t)).join('')}</div></details></div>`
 }
 function instruments(pct){
  for(const [id,max] of [['speed',220],['rpm',6000]]){
