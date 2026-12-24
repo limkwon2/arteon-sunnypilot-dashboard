@@ -2,7 +2,7 @@ import {weather} from './weather.js?v=20261221-7'
 import {mountHUD} from './hud.js?v=leadbar2'
 import {segmentCache,timeCursor} from './replay-cache.js'
 import {setupNav} from './motion.js'
-import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel,fetchDayInsights,getDayInsights} from './assist-stats.js?v=20261225-4'
+import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel,fetchDayInsights,getDayInsights} from './assist-stats.js?v=20261225-5'
 import marks from './brand.js'
 document.querySelectorAll('[data-brand]').forEach(el=>el.src=marks[el.dataset.brand])
 import {vehicle} from './vehicle.js?v=clock2'
@@ -54,9 +54,9 @@ const mapStandbySvg=()=>`<svg class="spArtSvg" viewBox="0 0 420 220" preserveAsp
 const heading=(name,extra='')=>`<div class="split title"><div><div class="kicker">SUNNYPILOT &nbsp; / &nbsp; ${(LIVE_MODE||FORCE_EMPTY)?selDate:'2026.12.19'}</div><h2>${name}</h2></div><div class="row">${selectDate()}${extra}</div></div>`
 const rows=obj=>Object.entries(obj).map(([k,v])=>`<div class="data split"><span>${k}</span><b>${v}</b></div>`).join('')
 const panel=(title,html)=>`<div class="panel glass"><h3>${title}</h3>${html}</div>`
-let sel=LIVE_MODE?Math.max(0,trips.length-1):Math.min(6,Math.max(0,trips.length-1)),page=0,model,map,clean=()=>{}
+let sel=LIVE_MODE?Math.max(0,trips.length-1):Math.min(6,Math.max(0,trips.length-1)),insSession=null,page=0,model,map,clean=()=>{}
 async function setDate(d){
- selDate=d
+ selDate=d;insSession=null
  const rows=LIVE_MODE?await dayTrips(d).catch(()=>[]):null
  if(selDate!==d)return
  trips=LIVE_MODE?rows.map(e=>e?.data||e).filter(t=>t?.route?.length).sort((a,b)=>Date.parse(a.started_at)-Date.parse(b.started_at)):(HA_DEV&&d==='2026-12-19'?allTrips:[])
@@ -521,38 +521,51 @@ function stats(){
   return
  }
  if(LIVE_MODE&&!getDayInsights(selDate))fetchDayInsights(selDate).then(d=>{if(d&&page===3)stats()})
- const seconds=sum(t=>t.duration_s||0),dayAs=LIVE_MODE?getAssistData()?.days?.find(d=>d.date===selDate):null,assist=dayAs?.ratio!=null?seconds*dayAs.ratio:sum(t=>t.assist?.assistDurationS||0),ratio=dayAs?.ratio!=null?dayAs.ratio*100:(seconds?assist/seconds*100:0)
+ if(insSession!=null&&!trips[insSession])insSession=null
+ const curTrip=insSession!=null?trips[insSession]:null
+ const dayAs=LIVE_MODE?getAssistData()?.days?.find(d=>d.date===selDate):null
  const dayIns=LIVE_MODE?getDayInsights(selDate):null
- const samples=trips.flatMap(t=>t.session_telemetry||[]),gears=dayIns?.gears?.length?dayIns.gears:[...new Set(samples.map(s=>s.gear).filter(Boolean))].sort().map(k=>[k,samples.filter(s=>s.gear===k).length/samples.length*100])
+ const sesIns=curTrip&&dayIns?.sessions?dayIns.sessions.find(s=>s.id===curTrip.id):null
+ const actIns=sesIns||dayIns
+ const seconds=curTrip?(curTrip.duration_s||0):sum(t=>t.duration_s||0)
+ const distKm=curTrip?km(curTrip):Number(total)
+ const assist=curTrip?(sesIns?.ratio!=null?seconds*sesIns.ratio:(curTrip.assist?.assistDurationS||0)):(dayAs?.ratio!=null?seconds*dayAs.ratio:sum(t=>t.assist?.assistDurationS||0))
+ const ratio=curTrip?(sesIns?.ratio!=null?sesIns.ratio*100:(seconds?assist/seconds*100:0)):(dayAs?.ratio!=null?dayAs.ratio*100:(seconds?assist/seconds*100:0))
+ const assistKmVal=curTrip?(sesIns?.assist_m!=null?(sesIns.assist_m/1000).toFixed(1):'0.0'):(dayAs?(dayAs.assist_m/1000).toFixed(1):null)
+ const disengVal=curTrip?(sesIns?.disengagements||0):(dayAs?(dayAs.disengagements||0):null)
+ const samples=(curTrip?[curTrip]:trips).flatMap(t=>t.session_telemetry||[]),gears=actIns?.gears?.length?actIns.gears:[...new Set(samples.map(s=>s.gear).filter(Boolean))].sort().map(k=>[k,samples.filter(s=>s.gear===k).length/samples.length*100])
  const top=gears.length?gears.slice().sort((a,b)=>b[1]-a[1])[0][0]:'—'
  const rpmNums=samples.map(s=>s.rpm).filter(x=>typeof x==='number')
- const rpmBuckets=dayIns?.rpm_buckets?.length?dayIns.rpm_buckets:(rpmNums.length?[
+ const rpmBuckets=actIns?.rpm_buckets?.length?actIns.rpm_buckets:(rpmNums.length?[
   ['~1,200',Math.round(rpmNums.filter(x=>x<=1200).length/rpmNums.length*100)],
   ['1,200 – 1,800',Math.round(rpmNums.filter(x=>x>1200&&x<=1800).length/rpmNums.length*100)],
   ['1,800 – 2,400',Math.round(rpmNums.filter(x=>x>1800&&x<=2400).length/rpmNums.length*100)],
   ['2,400 이상',Math.round(rpmNums.filter(x=>x>2400).length/rpmNums.length*100)],
  ]:[])
  const econHtml=NO_MOCK
-  ?(dayIns?.km_per_l!=null?`<div class="glass panel economy"><h3>디젤 연비</h3><div class="big">${dayIns.km_per_l.toFixed(1)} <small>km/L</small></div><small>실측 ${dayIns.fuel_covered_km} km · ${dayIns.fuel_liters} L 소비</small><details><summary>연료 · 공회전 상세</summary>${rows({'연료 차단 비율':(dayIns.fuel_cut_pct??0)+'%','공회전 연료 비중':(dayIns.idle_pct??0)+'%','집계 거리':dayIns.fuel_covered_km+' km','소비 연료':dayIns.fuel_liters+' L'})}</details></div>`:`<div class="glass panel economy"><h3>디젤 연비</h3><div class="big">— <small>km/L</small></div><small>수신된 주행 기록에 연비 누적값이 없습니다.</small></div>`)
+  ?(actIns?.km_per_l!=null?`<div class="glass panel economy"><h3>디젤 연비${curTrip?` · 세션 ${insSession+1}`:''}</h3><div class="big">${actIns.km_per_l.toFixed(1)} <small>km/L</small></div><small>실측 ${actIns.fuel_covered_km} km · ${actIns.fuel_liters} L 소비</small><details><summary>연료 · 공회전 상세</summary>${rows({'연료 차단 비율':(actIns.fuel_cut_pct??0)+'%','공회전 연료 비중':(actIns.idle_pct??0)+'%','집계 거리':actIns.fuel_covered_km+' km','소비 연료':actIns.fuel_liters+' L'})}</details></div>`:`<div class="glass panel economy"><h3>디젤 연비${curTrip?` · 세션 ${insSession+1}`:''}</h3><div class="big">— <small>km/L</small></div><small>수신된 주행 기록에 연비 누적값이 없습니다.</small></div>`)
   :`<div class="glass panel economy"><h3>디젤 연비 <small>예시</small></h3><div class="big">15.8 <small>km/L</small></div><div class="roads">${icon('waypoints')} 고속도로 <b>18.9</b> ${icon('building-2')} 도심 <b>13.4</b></div><details><summary>연료 · 예열 상세</summary>${rows({'연료 차단 비율':'16.5%','공회전 연료 비중':'6.4%','평균 예열':'8.4분','여름 / 겨울':'5.6분 / 11.2분','관성 주행':'14.2%'})}</details></div>`
  const rpmHtml=NO_MOCK
-  ?(rpmBuckets.length?panel('엔진 회전수 · 실측 표본','<div class="distribution">'+rpmBuckets.map(([,p],i)=>'<i style="flex:'+Math.max(1,p)+';background:'+colors[i]+'"></i>').join('')+'</div><div class="rpmKey">'+rpmBuckets.map(([k,v],i)=>'<span style="--tone:'+colors[i]+'"><small>'+k+' rpm</small><b>'+v+'%</b></span>').join('')+'</div>'):panel('엔진 회전수','<small>표본 없음</small>'))
+  ?(rpmBuckets.length?panel('엔진 회전수 · 실측 표본'+(curTrip?` (세션 ${insSession+1})`:''),'<div class="distribution">'+rpmBuckets.map(([,p],i)=>'<i style="flex:'+Math.max(1,p)+';background:'+colors[i]+'"></i>').join('')+'</div><div class="rpmKey">'+rpmBuckets.map(([k,v],i)=>'<span style="--tone:'+colors[i]+'"><small>'+k+' rpm</small><b>'+v+'%</b></span>').join('')+'</div>'):panel('엔진 회전수','<small>표본 없음</small>'))
   :panel('엔진 회전수 · 예시','<div class="distribution">'+[18,46,27,9].map((p,i)=>'<i style="flex:'+p+';background:'+colors[i]+'"></i>').join('')+'</div><div class="rpmKey">'+[['~1,200',18],['1,200 – 1,800',46],['1,800 – 2,400',27],['2,400 이상',9]].map(([k,v],i)=>'<span style="--tone:'+colors[i]+'"><small>'+k+' rpm</small><b>'+v+'%</b></span>').join('')+'</div>')
+ const sesBadge=curTrip?`<div class="row wrap" style="gap:6px"><button id="insAll" class="active" style="font-size:12px;padding:4px 10px">하루 전체 ×</button><button id="insGoTrip" style="font-size:12px;padding:4px 10px">여정 ↗</button></div>`:''
  $('#stats').innerHTML=heading('주행 인사이트','<button data-go="1">하루 여정 보기 ↗</button>')+`
- <div class="report"><div class="glass panel distance"><div class="split wrap"><div><label>하루 주행 거리</label><div class="big">${total}<small>km</small></div></div><div class="switch"><button id="byKm" class="active">거리</button><button id="byMin">시간</button></div></div>
- <div id="columns"></div><div class="split wrap foot"><small>세션을 누르면 해당 경로로 이동합니다</small><b>${dur(seconds)} · 평균 ${seconds?(total/seconds*3600).toFixed(1):'0.0'} km/h</b></div></div>
- ${panel('주행 보조',donut(ratio.toFixed(1)+'%','보조 시간 비율',[['보조',ratio],['수동',100-ratio]])+rows(dayAs?{'보조 거리':(dayAs.assist_m/1000).toFixed(1)+' km','해제 횟수':(dayAs.disengagements||0)+'회'}:{'보조 시간':dur(assist),'보조 시작':sum(t=>t.assist?.engagements||0)+'회'}))}
+ <div class="report"><div class="glass panel distance"><div class="split wrap"><div><label>${curTrip?`세션 ${insSession+1} 주행 거리 (${time(curTrip.started_at)})`:'하루 주행 거리'}</label><div class="big">${curTrip?distKm.toFixed(distKm<1?2:1):total}<small>km</small></div></div><div class="row wrap" style="gap:8px">${sesBadge}<div class="switch"><button id="byKm" class="active">거리</button><button id="byMin">시간</button></div></div></div>
+ <div id="columns"></div><div class="split wrap foot"><small>세션을 누르면 해당 세션의 인사이트를 표시합니다</small><b>${dur(seconds)} · 평균 ${seconds?(distKm/seconds*3600).toFixed(1):'0.0'} km/h</b></div></div>
+ ${panel('주행 보조'+(curTrip?` · 세션 ${insSession+1}`:''),donut(ratio.toFixed(1)+'%','보조 시간 비율',[['보조',ratio],['수동',100-ratio]])+rows(assistKmVal!=null?{'보조 거리':assistKmVal+' km','해제 횟수':disengVal+'회'}:{'보조 시간':dur(assist),'보조 시작':(curTrip?(curTrip.assist?.engagements||0):sum(t=>t.assist?.engagements||0))+'회'}))}
  ${econHtml}
- ${gears.length?panel('DSG 기어 분포',donut(top,'최다 표본',gears)):panel('DSG 기어 분포','<small>표본 없음</small>')}
+ ${gears.length?panel('DSG 기어 분포'+(curTrip?` · 세션 ${insSession+1}`:''),donut(top,'최다 표본',gears)):panel('DSG 기어 분포','<small>표본 없음</small>')}
  ${rpmHtml}
  ${LIVE_MODE?renderAssistPanel(selDate)+renderDpfPanel(liveState?.values):''}
  </div>`
  if(LIVE_MODE)mountAssistInteractions($('#stats'),selDate,stats)
+ if($('#insAll'))$('#insAll').onclick=()=>{insSession=null;stats()}
+ if($('#insGoTrip'))$('#insGoTrip').onclick=()=>{sel=insSession;go(1);$('[data-trip="'+sel+'"]')?.click()}
  function chart(minutes){
  const arr=trips.map(t=>minutes?t.duration_s/60:km(t))
- $('#columns').innerHTML=arr.map((v,i)=>`<button data-session="${i}" title="세션 ${i+1} · ${v.toFixed(2)} ${minutes?'분':'km'}"><b>${v<1?v.toFixed(2):v.toFixed(1)}</b><i style="height:${Math.max(3,125*v/Math.max(...arr))}px;background:linear-gradient(${colors[i]},${colors[i]}66)"></i><small>${time(trips[i].started_at)}</small></button>`).join('')
+ $('#columns').innerHTML=arr.map((v,i)=>`<button data-session="${i}" style="${insSession!=null&&insSession!==i?'opacity:.42':''}" title="세션 ${i+1} · ${v.toFixed(2)} ${minutes?'분':'km'}"><b>${v<1?v.toFixed(2):v.toFixed(1)}</b><i style="height:${Math.max(3,125*v/Math.max(...arr))}px;background:linear-gradient(${colors[i%colors.length]},${colors[i%colors.length]}66);${insSession===i?'outline:2px solid #fff;outline-offset:2px':''}"></i><small>${time(trips[i].started_at)}</small></button>`).join('')
  $('#byKm').classList.toggle('active',!minutes);$('#byMin').classList.toggle('active',minutes)
- $('#columns').querySelectorAll('button').forEach(b=>b.onclick=()=>{sel=+b.dataset.session;go(1);$('[data-trip="'+sel+'"]').click()})
+ $('#columns').querySelectorAll('button').forEach(b=>b.onclick=()=>{const idx=+b.dataset.session;insSession=(insSession===idx)?null:idx;stats()})
  }
  $('#byKm').onclick=()=>chart(false);$('#byMin').onclick=()=>chart(true);chart(false)
  icons()

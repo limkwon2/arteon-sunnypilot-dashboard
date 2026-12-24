@@ -92,13 +92,13 @@ export const ASSIST_CSS = `
 .dpf-pills{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .dpf-pills span{padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
 :root:not(.dark) .dpf-pills span{background:rgba(15,23,42,.04)}
-.dpf-bars{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:end;height:150px;padding:18px 8px 0;border-bottom:1px solid var(--line)}
-.dpf-avg{position:absolute;left:0;right:0;border-top:1px dashed rgba(4,174,139,.65);pointer-events:none;z-index:1}
-.dpf-avg em{position:absolute;right:4px;top:-17px;font-style:normal;font-size:10.5px;font-weight:600;color:#04ae8b;background:none}
-.dpf-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;min-width:0}
-.dpf-col b{font-size:12px;font-weight:700;color:var(--ink,#f3f4f4);font-variant-numeric:tabular-nums;white-space:nowrap}
-.dpf-col.base b,.dpf-col.empty b{font-size:11px;font-weight:500;color:var(--muted)}
-.dpf-bar{width:100%;max-width:44px;border-radius:6px 6px 0 0;background:linear-gradient(180deg,#04ae8b,rgba(4,174,139,.45));transition:height .55s cubic-bezier(.22,.8,.3,1)}
+.dpf-bars{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:end;height:130px;margin-top:24px;padding:0 8px;border-bottom:1px solid var(--line)}
+.dpf-avg{position:absolute;left:0;right:0;border-top:1px dashed rgba(4,174,139,.75);pointer-events:none;z-index:2}
+.dpf-avg em{position:absolute;right:4px;bottom:3px;font-style:normal;font-size:10.5px;font-weight:600;color:#04ae8b;background:none}
+.dpf-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.dpf-bar{position:relative;width:100%;max-width:44px;border-radius:6px 6px 0 0;background:linear-gradient(180deg,#04ae8b,rgba(4,174,139,.45));transition:height .55s cubic-bezier(.22,.8,.3,1)}
+.dpf-bar b{position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);font-size:12px;font-weight:700;color:var(--ink,#f3f4f4);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dpf-col.base .dpf-bar b,.dpf-col.empty .dpf-bar b{font-size:11px;font-weight:500;color:var(--muted)}
 .dpf-col.base .dpf-bar{height:8px!important;background:rgba(148,163,184,.35);border-radius:4px 4px 0 0}
 .dpf-col.empty .dpf-bar{height:3px!important;background:rgba(148,163,184,.18);border-radius:2px 2px 0 0}
 .dpf-xl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;padding:8px 8px 0;text-align:center;font-size:11px;color:var(--muted)}
@@ -317,14 +317,14 @@ export function renderDpfPanel(lv) {
       slots.push({
         cls: 'ok',
         val: `${nf(iv)} km`,
-        hPct: Math.max(10, Math.min(100, (iv / yMax) * 100)),
+        hPct: Math.max(8, Math.min(100, (iv / yMax) * 100)),
         date: String(h.date || '').slice(5).replace('-', '.'),
         odo: h.odo_km != null ? `${nf(Math.round(Number(h.odo_km)))} km` : '',
       });
     }
   }
 
-  const avgPct = recentAvg && recentAvg > 0 ? Math.min(96, Math.max(8, (recentAvg / yMax) * 100)) : null;
+  const avgPct = recentAvg && recentAvg > 0 ? Math.min(100, Math.max(8, (recentAvg / yMax) * 100)) : null;
   const statusSub = active ? '현재 DPF 재생 진행 중' : (hist.length ? `최근 ${hist.length}건 기록 · 최대 5회 표시` : 'DPF 재생 이력 수집 대기 중');
 
   return `<div class="panel glass dpfCard" id="dpfCard">
@@ -339,7 +339,7 @@ export function renderDpfPanel(lv) {
     </div>
     <div class="dpf-bars">
       ${avgPct != null ? `<div class="dpf-avg" style="bottom:${avgPct.toFixed(1)}%"><em>최근 평균 ${nf(recentAvg)} km</em></div>` : ''}
-      ${slots.map(s => `<div class="dpf-col ${s.cls}"><b>${esc(s.val)}</b><div class="dpf-bar" style="height:${s.hPct.toFixed(1)}%"></div></div>`).join('')}
+      ${slots.map(s => `<div class="dpf-col ${s.cls}"><div class="dpf-bar" style="height:${s.hPct.toFixed(1)}%"><b>${esc(s.val)}</b></div></div>`).join('')}
     </div>
     <div class="dpf-xl">${slots.map(s => `<div><strong>${esc(s.date)}</strong><small>${esc(s.odo)}</small></div>`).join('')}</div>
   </div>`;
