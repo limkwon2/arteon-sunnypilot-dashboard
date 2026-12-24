@@ -44,7 +44,9 @@ const coords=t=>{
  const bwd=[];let cur=src[anchor];for(let i=anchor-1;i>=0;i--)if(ok(src[i],cur)){bwd.push(src[i]);cur=src[i]}
  return [...bwd.reverse(),...fwd].map(pt)
 }
-const selectDate=()=>(LIVE_MODE||FORCE_EMPTY)?`<button type="button" class="dateTrigger" id="datePick" aria-label="주행 날짜" aria-expanded="false">${icon('calendar')}<span>${selDate.replaceAll('-','.')}${selDate===todayKst?' (오늘)':''}</span>${icon('chevron-down')}</button>`:''
+const stepDate=(d,delta)=>{const dt=new Date(d+'T12:00:00Z');dt.setUTCDate(dt.getUTCDate()+delta);return dt.toISOString().slice(0,10)}
+const selectDate=()=>(LIVE_MODE||FORCE_EMPTY)?`<div class="dateGroup"><button type="button" class="dateStep" data-step="-1" aria-label="전일">${icon('chevron-left')}</button><button type="button" class="dateTrigger" id="datePick" aria-label="주행 날짜" aria-expanded="false">${icon('calendar')}<span>${selDate.replaceAll('-','.')}${selDate===todayKst?' (오늘)':''}</span>${icon('chevron-down')}</button><button type="button" class="dateStep" data-step="1" aria-label="다음날" ${selDate>=todayKst?'disabled':''}>${icon('chevron-right')}</button></div>`:''
+if(!$('#dateNavStyle')){const s=document.createElement('style');s.id='dateNavStyle';s.textContent='.dateGroup{display:inline-flex;align-items:center;gap:4px}.dateStep{display:inline-flex;align-items:center;justify-content:center;width:32px;height:34px;padding:0;border-radius:10px;border:1px solid var(--line);background:var(--glass);color:var(--ink);cursor:pointer;transition:.15s}.dateStep:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}.dateStep:disabled{opacity:.35;cursor:default}.dateStep svg{width:16px;height:16px}';document.head.append(s)}
 const selectTrip=()=>`<select aria-label="주행 세션" id="pick">${trips.map((t,i)=>`<option value="${i}" ${i===sel?'selected':''}>세션 ${i+1}  ·  ${time(t.started_at)} – ${time(t.ended_at)}  ·  ${km(t)} km</option>`).join('')}</select>`
 const emptyDayLabel=()=>selDate===todayKst?`오늘(${selDate.slice(5).replace('-','.')})`:selDate.replaceAll('-','.')
 const hudStandbySvg=()=>`<svg class="spArtSvg" viewBox="0 0 420 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="spPathG" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#35ff9e" stop-opacity=".75"/><stop offset="65%" stop-color="#3898ff" stop-opacity=".45"/><stop offset="100%" stop-color="#3898ff" stop-opacity="0"/></linearGradient><linearGradient id="spLaneG" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#9cc6ff" stop-opacity=".45"/><stop offset="100%" stop-color="#9cc6ff" stop-opacity="0"/></linearGradient></defs><path d="M55 220 L178 96 M365 220 L242 96" stroke="url(#spLaneG)" stroke-width="2" stroke-dasharray="8 8" fill="none"/><path d="M120 220 L194 96 M300 220 L226 96" stroke="url(#spLaneG)" stroke-width="2.5" fill="none"/><path d="M158 220 Q206 142 210 96 Q214 142 262 220 Z" fill="url(#spPathG)"/><circle cx="210" cy="96" r="24" fill="none" stroke="rgba(124,247,196,.24)" stroke-width="1.5"/></svg>`
@@ -204,7 +206,7 @@ function openCalendar(trigger){
  calEl.style.top=Math.min(r.bottom+8,window.innerHeight-340)+'px'
 }
 document.addEventListener('click',e=>{
- if(calEl&&!calEl.contains(e.target)&&!e.target.closest('#datePick'))closeCalendar()
+ if(calEl&&!calEl.contains(e.target)&&!e.target.closest('.dateTrigger'))closeCalendar()
 })
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&calEl)closeCalendar()})
 function go(n,highlight=n===2&&page===0){
@@ -219,12 +221,13 @@ function go(n,highlight=n===2&&page===0){
  if(n===2)studio(highlight)
  if(n===3)stats()
  if(n===4)health()
- if($('#datePick'))$('#datePick').onclick=e=>{e.stopPropagation();openCalendar(e.currentTarget)}
  glide(pages[n],enter);document.body.scrollTo?.(0,0);window.scrollTo(0,0);icons()
 }
 document.addEventListener('click',e=>{
  let el=e.target.closest('[data-go]');if(el)go(+el.dataset.go)
- let cal=e.target.closest('[data-open-cal]');if(cal){e.stopPropagation();openCalendar($('#datePick')||cal)}
+ let dp=e.target.closest('.dateTrigger');if(dp){e.stopPropagation();openCalendar(dp);return}
+ let step=e.target.closest('.dateStep');if(step&&!step.disabled){e.stopPropagation();closeCalendar();const nd=stepDate(selDate,+step.dataset.step);if(nd<=todayKst)setDate(nd);return}
+ let cal=e.target.closest('[data-open-cal]');if(cal){e.stopPropagation();openCalendar(pages[page]?.querySelector('.dateTrigger')||cal)}
 })
 function baseLayer(target,mini=false){
  const credit=L.control.attribution({prefix:false}).addTo(target)
@@ -476,7 +479,7 @@ function stats(){
  if(LIVE_MODE&&!$('#assistStyle')){const s=document.createElement('style');s.id='assistStyle';s.textContent=ASSIST_CSS;document.head.append(s)}
  if(LIVE_MODE&&!getAssistData())fetchAssistSummary().then(()=>{if(page===3)stats()})
  if(!trips.length){
-  $('#stats').innerHTML=heading('주행 인사이트',(LIVE_MODE||FORCE_EMPTY)?`<button class="primary" data-open-cal>${icon('calendar')} 다른 날짜 선택</button>`:'<button data-go="0">차량 보기 ↗</button>')+`
+  $('#stats').innerHTML=heading('주행 인사이트')+`
   <div class="stack"><div class="panel glass emptyHero" style="min-height:200px"><div class="kicker">DRIVING INSIGHTS · ${selDate}</div><h3>${emptyDayLabel()} 주행 통계 대기 중</h3><p>주행이 완료되면 세션별 거리·시간, 보조 주행 비율, DSG 기어 및 엔진 회전수 분포가 자동으로 집계됩니다.</p></div>
   <div class="emptyStatsGrid">
    <div class="panel glass emptyMetric"><h3>주행 보조</h3><div class="ghostRing">— %</div><small>OP / MADS 개입 비율 대기</small><div class="ghostBar"></div></div>
