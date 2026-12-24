@@ -48,7 +48,7 @@ export const ASSIST_CSS = `
 .as-best p{margin:4px 0 0;font-size:11px;color:var(--muted);text-align:right}
 .as-right{display:flex;flex-direction:column;gap:22px;min-width:0}
 .as-h{margin:0 0 12px;font-size:14px;font-weight:600;color:var(--as-white);display:flex;justify-content:space-between;align-items:center;gap:8px}
-.as-h em{font-style:normal;font-weight:500;font-size:11px;color:var(--muted)}
+.as-h em{font-style:normal;font-weight:500;font-size:11px;color:var(--muted);background:none;padding:0;border:0}
 .as-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;justify-items:center}
 .as-chip{display:flex;flex-direction:column;align-items:center;gap:7px;background:none;border:0;padding:0;font:inherit;font-size:11px;color:var(--muted);cursor:pointer}
 .as-chip i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;line-height:1;color:#fff}
