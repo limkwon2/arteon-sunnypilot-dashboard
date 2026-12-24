@@ -108,6 +108,7 @@ export const ASSIST_CSS = `
 `;
 
 const st = {data: null, scope: 'auto', chart: 'day', day: null, tip: null, shown: null, target: null, animSeq: 0};
+const dayInsMap = new Map();
 
 export async function fetchAssistSummary() {
   try {
@@ -116,6 +117,21 @@ export async function fetchAssistSummary() {
   } catch {}
   return st.data;
 }
+
+export async function fetchDayInsights(day) {
+  if (!day) return null;
+  try {
+    const r = await fetch('/api/sunnypilot_arteon/live/day_insights.json?day=' + encodeURIComponent(day), {credentials: 'same-origin', cache: 'no-cache'});
+    if (r.ok) {
+      const d = await r.json();
+      dayInsMap.set(day, d);
+      return d;
+    }
+  } catch {}
+  return null;
+}
+
+export function getDayInsights(day) { return dayInsMap.get(day) || null; }
 
 export function getAssistData() { return st.data; }
 

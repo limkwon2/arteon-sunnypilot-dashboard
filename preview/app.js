@@ -2,7 +2,7 @@ import {weather} from './weather.js?v=20261221-7'
 import {mountHUD} from './hud.js?v=clock2'
 import {segmentCache,timeCursor} from './replay-cache.js'
 import {setupNav} from './motion.js'
-import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel} from './assist-stats.js?v=20261225-2'
+import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel,fetchDayInsights,getDayInsights} from './assist-stats.js?v=20261225-3'
 import marks from './brand.js'
 document.querySelectorAll('[data-brand]').forEach(el=>el.src=marks[el.dataset.brand])
 import {vehicle} from './vehicle.js?v=clock2'
@@ -486,18 +486,20 @@ function stats(){
   if(LIVE_MODE)mountAssistInteractions($('#stats'),selDate,stats)
   return
  }
- const seconds=sum(t=>t.duration_s||0),assist=sum(t=>t.assist?.assistDurationS||0),ratio=seconds?assist/seconds*100:0
- const samples=trips.flatMap(t=>t.session_telemetry||[]),gears=[...new Set(samples.map(s=>s.gear).filter(Boolean))].sort().map(k=>[k,samples.filter(s=>s.gear===k).length/samples.length*100])
+ if(LIVE_MODE&&!getDayInsights(selDate))fetchDayInsights(selDate).then(d=>{if(d&&page===3)stats()})
+ const seconds=sum(t=>t.duration_s||0),dayAs=LIVE_MODE?getAssistData()?.days?.find(d=>d.date===selDate):null,assist=dayAs?.ratio!=null?seconds*dayAs.ratio:sum(t=>t.assist?.assistDurationS||0),ratio=dayAs?.ratio!=null?dayAs.ratio*100:(seconds?assist/seconds*100:0)
+ const dayIns=LIVE_MODE?getDayInsights(selDate):null
+ const samples=trips.flatMap(t=>t.session_telemetry||[]),gears=dayIns?.gears?.length?dayIns.gears:[...new Set(samples.map(s=>s.gear).filter(Boolean))].sort().map(k=>[k,samples.filter(s=>s.gear===k).length/samples.length*100])
  const top=gears.length?gears.slice().sort((a,b)=>b[1]-a[1])[0][0]:'—'
  const rpmNums=samples.map(s=>s.rpm).filter(x=>typeof x==='number')
- const rpmBuckets=rpmNums.length?[
+ const rpmBuckets=dayIns?.rpm_buckets?.length?dayIns.rpm_buckets:(rpmNums.length?[
   ['~1,200',Math.round(rpmNums.filter(x=>x<=1200).length/rpmNums.length*100)],
   ['1,200 – 1,800',Math.round(rpmNums.filter(x=>x>1200&&x<=1800).length/rpmNums.length*100)],
   ['1,800 – 2,400',Math.round(rpmNums.filter(x=>x>1800&&x<=2400).length/rpmNums.length*100)],
   ['2,400 이상',Math.round(rpmNums.filter(x=>x>2400).length/rpmNums.length*100)],
- ]:[]
+ ]:[])
  const econHtml=NO_MOCK
-  ?`<div class="glass panel economy"><h3>디젤 연비</h3><div class="big">— <small>km/L</small></div><small>수신된 주행 기록에 연비 누적값이 없습니다.</small></div>`
+  ?(dayIns?.km_per_l!=null?`<div class="glass panel economy"><h3>디젤 연비</h3><div class="big">${dayIns.km_per_l.toFixed(1)} <small>km/L</small></div><small>실측 ${dayIns.fuel_covered_km} km · ${dayIns.fuel_liters} L 소비</small><details><summary>연료 · 공회전 상세</summary>${rows({'연료 차단 비율':(dayIns.fuel_cut_pct??0)+'%','공회전 연료 비중':(dayIns.idle_pct??0)+'%','집계 거리':dayIns.fuel_covered_km+' km','소비 연료':dayIns.fuel_liters+' L'})}</details></div>`:`<div class="glass panel economy"><h3>디젤 연비</h3><div class="big">— <small>km/L</small></div><small>수신된 주행 기록에 연비 누적값이 없습니다.</small></div>`)
   :`<div class="glass panel economy"><h3>디젤 연비 <small>예시</small></h3><div class="big">15.8 <small>km/L</small></div><div class="roads">${icon('waypoints')} 고속도로 <b>18.9</b> ${icon('building-2')} 도심 <b>13.4</b></div><details><summary>연료 · 예열 상세</summary>${rows({'연료 차단 비율':'16.5%','공회전 연료 비중':'6.4%','평균 예열':'8.4분','여름 / 겨울':'5.6분 / 11.2분','관성 주행':'14.2%'})}</details></div>`
  const rpmHtml=NO_MOCK
   ?(rpmBuckets.length?panel('엔진 회전수 · 실측 표본','<div class="distribution">'+rpmBuckets.map(([,p],i)=>'<i style="flex:'+Math.max(1,p)+';background:'+colors[i]+'"></i>').join('')+'</div><div class="rpmKey">'+rpmBuckets.map(([k,v],i)=>'<span style="--tone:'+colors[i]+'"><small>'+k+' rpm</small><b>'+v+'%</b></span>').join('')+'</div>'):panel('엔진 회전수','<small>표본 없음</small>'))
@@ -505,7 +507,7 @@ function stats(){
  $('#stats').innerHTML=heading('주행 인사이트','<button data-go="1">하루 여정 보기 ↗</button>')+`
  <div class="report"><div class="glass panel distance"><div class="split wrap"><div><label>하루 주행 거리</label><div class="big">${total}<small>km</small></div></div><div class="switch"><button id="byKm" class="active">거리</button><button id="byMin">시간</button></div></div>
  <div id="columns"></div><div class="split wrap foot"><small>세션을 누르면 해당 경로로 이동합니다</small><b>${dur(seconds)} · 평균 ${seconds?(total/seconds*3600).toFixed(1):'0.0'} km/h</b></div></div>
- ${panel('주행 보조',donut(ratio.toFixed(1)+'%','보조 시간 비율',[['보조',ratio],['수동',100-ratio]])+rows({'보조 시간':dur(assist),'보조 시작':sum(t=>t.assist?.engagements||0)+'회'}))}
+ ${panel('주행 보조',donut(ratio.toFixed(1)+'%','보조 시간 비율',[['보조',ratio],['수동',100-ratio]])+rows(dayAs?{'보조 거리':(dayAs.assist_m/1000).toFixed(1)+' km','해제 횟수':(dayAs.disengagements||0)+'회'}:{'보조 시간':dur(assist),'보조 시작':sum(t=>t.assist?.engagements||0)+'회'}))}
  ${econHtml}
  ${gears.length?panel('DSG 기어 분포',donut(top,'최다 표본',gears)):panel('DSG 기어 분포','<small>표본 없음</small>')}
  ${rpmHtml}
