@@ -469,8 +469,8 @@ function instruments(pct){
 }
 function donut(label,sub,items){
  let p=0
- const slices=items.map(([k,v],i)=>{let q=p;p+=v;return colors[i]+' '+q+'% '+p+'%'}).join(',')
- return `<div class="wheelChart"><div class="pie" style="background:conic-gradient(${slices})"><div><b>${label}</b><small>${sub}</small></div></div><div>${items.map(([k,v],i)=>`<div class="split"><span><i style="background:${colors[i]}"></i>${k}</span><b>${v.toFixed(1).replace(/\.0$/,'')}%</b></div>`).join('')}</div></div>`
+ const slices=items.map(([k,v],i)=>{let q=p;p+=v;return colors[i%colors.length]+' '+q+'% '+p+'%'}).join(',')
+ return `<div class="wheelChart"><div class="pie" style="background:conic-gradient(${slices})"><div><b>${label}</b><small>${sub}</small></div></div><div>${items.map(([k,v],i)=>`<div class="split"><span><i style="background:${colors[i%colors.length]}"></i>${k}</span><b>${v.toFixed(1).replace(/\.0$/,'')}%</b></div>`).join('')}</div></div>`
 }
 function stats(){
  if(LIVE_MODE&&!$('#assistStyle')){const s=document.createElement('style');s.id='assistStyle';s.textContent=ASSIST_CSS;document.head.append(s)}
