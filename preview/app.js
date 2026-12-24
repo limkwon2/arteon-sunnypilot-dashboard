@@ -401,7 +401,7 @@ function studio(highlight){
  if(!map.getBounds().contains(point))map.panTo(point,{animate:false})
  const a=t.session_telemetry?.[j]||{},b=t.session_telemetry?.[k]||a,ptRow=ptRows[Math.min(ptRows.length-1,Math.max(0,Math.round(offset*5)))]
  for(const [,s] of sensors){
- const ptVal=ptRow?({rpm:ptRow[1],gear:ptRow[2],boost_bar:ptRow[3],pedal_pct:ptRow[4],fuel_lph:ptRow[6]}[s]):null
+ const ptVal=ptRow?({rpm:ptRow[1],gear:ptRow[2],boost_bar:ptRow[3],pedal_pct:ptRow[4],fuel_lph:ptRow[6],coolant_c:ptRow[7],oil_c:ptRow[8],dsg_c:ptRow[9],lat_g:ptRow[10],lon_g:ptRow[11],load_pct:ptRow[12],torque_nm:ptRow[13],intake_c:ptRow[14]}[s]):null
  const hasVal=ptVal!=null||(a[s]!=null&&b[s]!=null)
  const value=s==='dpf'?'—':s==='gear'?(ptVal??a.gear??'—'):s==='speed'?(frameSpeed??(r[j]&&r[k]?mix(r[j].speed_kph,r[k].speed_kph):0)).toFixed(1):ptVal!=null?(typeof ptVal==='number'?ptVal.toFixed(s==='boost_bar'?2:s==='fuel_lph'?1:0):ptVal):hasVal?mix(a[s],b[s]).toFixed(s.includes('_g')||s==='boost_bar'?2:s==='fuel_lph'?1:0):'—'
  $('#'+s).textContent=value
