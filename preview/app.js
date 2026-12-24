@@ -535,6 +535,9 @@ function stats(){
  const disengVal=curTrip?(sesIns?.disengagements||0):(dayAs?(dayAs.disengagements||0):null)
  const steerOvVal=curTrip?(sesIns?.steer_overrides||0):(dayAs?.steer_overrides!=null?dayAs.steer_overrides:(dayIns?.sessions?dayIns.sessions.reduce((a,s)=>a+(s.steer_overrides||0),0):0))
  const gasOvVal=curTrip?(sesIns?.gas_overrides||0):(dayAs?.gas_overrides!=null?dayAs.gas_overrides:(dayIns?.sessions?dayIns.sessions.reduce((a,s)=>a+(s.gas_overrides||0),0):0))
+ const ovRatio=curTrip?(sesIns?.override_ratio||0)*100:(dayAs?.override_ratio!=null?dayAs.override_ratio*100:(seconds&&dayIns?.sessions?dayIns.sessions.reduce((a,s)=>a+(s.override_s||0),0)/seconds*100:0))
+ const ovSlice=Math.min(ratio,Math.max(0,ovRatio))
+ const pureAssist=Math.max(0,ratio-ovSlice)
  const samples=(curTrip?[curTrip]:trips).flatMap(t=>t.session_telemetry||[]),gears=actIns?.gears?.length?actIns.gears:[...new Set(samples.map(s=>s.gear).filter(Boolean))].sort().map(k=>[k,samples.filter(s=>s.gear===k).length/samples.length*100])
  const top=gears.length?gears.slice().sort((a,b)=>b[1]-a[1])[0][0]:'—'
  const rpmNums=samples.map(s=>s.rpm).filter(x=>typeof x==='number')
@@ -554,7 +557,7 @@ function stats(){
  $('#stats').innerHTML=heading('주행 인사이트','<button data-go="1">하루 여정 보기 ↗</button>')+`
  <div class="report"><div class="glass panel distance"><div class="split wrap"><div><label>${curTrip?`세션 ${insSession+1} 주행 거리 (${time(curTrip.started_at)})`:'하루 주행 거리'}</label><div class="big">${curTrip?distKm.toFixed(distKm<1?2:1):total}<small>km</small></div></div><div class="row wrap" style="gap:8px">${sesBadge}<div class="switch"><button id="byKm" class="active">거리</button><button id="byMin">시간</button></div></div></div>
  <div id="columns"></div><div class="split wrap foot"><small>세션을 누르면 해당 세션의 인사이트를 표시합니다</small><b>${dur(seconds)} · 평균 ${seconds?(distKm/seconds*3600).toFixed(1):'0.0'} km/h</b></div></div>
- ${panel('주행 보조'+(curTrip?` · 세션 ${insSession+1}`:''),donut(ratio.toFixed(1)+'%','보조 시간 비율',[['보조',ratio],['수동',100-ratio]])+rows(assistKmVal!=null?{'보조 거리':assistKmVal+' km','조향 개입':steerOvVal+'회','가속 개입':gasOvVal+'회','해제 횟수':disengVal+'회'}:{'보조 시간':dur(assist),'보조 시작':(curTrip?(curTrip.assist?.engagements||0):sum(t=>t.assist?.engagements||0))+'회'}))}
+ ${panel('주행 보조'+(curTrip?` · 세션 ${insSession+1}`:''),donut(ratio.toFixed(1)+'%','보조 시간 비율',[['보조',pureAssist],['수동',Math.max(0,100-ratio)],['개입',ovSlice]])+rows(assistKmVal!=null?{'보조 거리':assistKmVal+' km','조향 개입':steerOvVal+'회','가속 개입':gasOvVal+'회','해제 횟수':disengVal+'회'}:{'보조 시간':dur(assist),'보조 시작':(curTrip?(curTrip.assist?.engagements||0):sum(t=>t.assist?.engagements||0))+'회'}))}
  ${econHtml}
  ${gears.length?panel('DSG 기어 분포'+(curTrip?` · 세션 ${insSession+1}`:''),donut(top,'최다 표본',gears)):panel('DSG 기어 분포','<small>표본 없음</small>')}
  ${rpmHtml}
