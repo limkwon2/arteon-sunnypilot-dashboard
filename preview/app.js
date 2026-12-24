@@ -1,5 +1,5 @@
 import {weather} from './weather.js?v=20261221-7'
-import {mountHUD} from './hud.js?v=clock2'
+import {mountHUD} from './hud.js?v=leadbar1'
 import {segmentCache,timeCursor} from './replay-cache.js'
 import {setupNav} from './motion.js'
 import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel,fetchDayInsights,getDayInsights} from './assist-stats.js?v=20261225-4'

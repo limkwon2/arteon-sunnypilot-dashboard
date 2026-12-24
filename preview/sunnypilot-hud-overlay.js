@@ -275,9 +275,10 @@ function road(g,a,e,half){
  const pos=convert(dist,-yrel,path[i+2]/100+(e.version===2?(a[12]?.[3]??1.22):0))
  if(!pos||pos[0]<-500||pos[0]>2660||pos[1]>1580)continue
  const size=clamp(750/(dist/3+30),15,30)*2.35,x=clamp(pos[0],30,2130-size/2),y=Math.min(pos[1],1050-size*.6)
- const opacity=dist<40?clamp(1-dist/40+Math.max(0,-speed/10),0,1):0
- polygon(g,[[x+1.55*size,y+1.1*size],[x,y-.1*size],[x-1.55*size,y+1.1*size]],'#daca25')
- polygon(g,[[x+1.25*size,y+size],[x,y],[x-1.25*size,y+size]],'rgba(201,34,49,'+opacity+')')
+ const barW=size*2.6,barH=Math.max(10,size*.28),bx=clamp(x-barW/2,30,2130-barW),by=Math.min(y+size*.35,1050-barH)
+ g.save();g.beginPath();g.roundRect(bx,by,barW,barH,barH/2)
+ g.fillStyle='#ffffff';g.fill()
+ g.lineWidth=3;g.strokeStyle='rgba(0,0,0,0.45)';g.stroke();g.restore()
  }
 }
 const wheelCache=new Map()
