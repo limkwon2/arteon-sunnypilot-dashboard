@@ -46,7 +46,7 @@ html.dark .rlineText{background:rgba(255,255,255,.12);color:#f1f5f9}
 
 @media(min-width:901px){
   nav{top:auto;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);flex-direction:row}
-  main{padding-left:3%;padding-bottom:110px}
+  main{padding-left:3%;padding-bottom:156px}
 }
 
 /* Hide native video placeholder on Car feature card until first frame loads */

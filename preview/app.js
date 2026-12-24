@@ -242,7 +242,7 @@ function baseLayer(target,mini=false){
  return layer
 }
 function makeMap(id){
- map=L.map(id,{attributionControl:false,zoomSnap:.25,maxZoom:19,minZoom:6})
+ map=L.map(id,{attributionControl:false,zoomSnap:.25,maxZoom:19,minZoom:6,scrollWheelZoom:false})
  L.control.scale({imperial:false}).addTo(map)
  baseLayer(map)
 }
