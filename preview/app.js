@@ -2,6 +2,7 @@ import {weather} from './weather.js?v=20261221-7'
 import {mountHUD} from './hud.js?v=clock2'
 import {segmentCache,timeCursor} from './replay-cache.js'
 import {setupNav} from './motion.js'
+import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions} from './assist-stats.js?v=1'
 import marks from './brand.js'
 document.querySelectorAll('[data-brand]').forEach(el=>el.src=marks[el.dataset.brand])
 import {vehicle} from './vehicle.js?v=clock2'
@@ -472,6 +473,8 @@ function donut(label,sub,items){
  return `<div class="wheelChart"><div class="pie" style="background:conic-gradient(${slices})"><div><b>${label}</b><small>${sub}</small></div></div><div>${items.map(([k,v],i)=>`<div class="split"><span><i style="background:${colors[i]}"></i>${k}</span><b>${v.toFixed(1).replace(/\.0$/,'')}%</b></div>`).join('')}</div></div>`
 }
 function stats(){
+ if(LIVE_MODE&&!$('#assistStyle')){const s=document.createElement('style');s.id='assistStyle';s.textContent=ASSIST_CSS;document.head.append(s)}
+ if(LIVE_MODE&&!getAssistData())fetchAssistSummary().then(()=>{if(page===3)stats()})
  if(!trips.length){
   $('#stats').innerHTML=heading('주행 인사이트',(LIVE_MODE||FORCE_EMPTY)?`<button class="primary" data-open-cal>${icon('calendar')} 다른 날짜 선택</button>`:'<button data-go="0">차량 보기 ↗</button>')+`
   <div class="stack"><div class="panel glass emptyHero" style="min-height:200px"><div class="kicker">DRIVING INSIGHTS · ${selDate}</div><h3>${emptyDayLabel()} 주행 통계 대기 중</h3><p>주행이 완료되면 세션별 거리·시간, 보조 주행 비율, DSG 기어 및 엔진 회전수 분포가 자동으로 집계됩니다.</p></div>
@@ -479,7 +482,8 @@ function stats(){
    <div class="panel glass emptyMetric"><h3>주행 보조</h3><div class="ghostRing">— %</div><small>OP / MADS 개입 비율 대기</small><div class="ghostBar"></div></div>
    <div class="panel glass emptyMetric"><h3>디젤 연비 · 주행</h3><div class="big">0.0 <small>km</small></div><small>주행 후 평균 속도·거리 집계</small><div class="ghostBar"></div></div>
    <div class="panel glass emptyMetric"><h3>DSG 기어 · RPM</h3><div class="big">—</div><small>실측 CAN 표본 수집 대기</small><div class="ghostBar"></div></div>
-  </div></div>`
+  </div>${LIVE_MODE?renderAssistPanel(selDate):''}</div>`
+  if(LIVE_MODE)mountAssistInteractions($('#stats'),selDate,stats)
   return
  }
  const seconds=sum(t=>t.duration_s||0),assist=sum(t=>t.assist?.assistDurationS||0),ratio=seconds?assist/seconds*100:0
@@ -505,7 +509,9 @@ function stats(){
  ${econHtml}
  ${gears.length?panel('DSG 기어 분포',donut(top,'최다 표본',gears)):panel('DSG 기어 분포','<small>표본 없음</small>')}
  ${rpmHtml}
+ ${LIVE_MODE?renderAssistPanel(selDate):''}
  </div>`
+ if(LIVE_MODE)mountAssistInteractions($('#stats'),selDate,stats)
  function chart(minutes){
  const arr=trips.map(t=>minutes?t.duration_s/60:km(t))
  $('#columns').innerHTML=arr.map((v,i)=>`<button data-session="${i}" title="세션 ${i+1} · ${v.toFixed(2)} ${minutes?'분':'km'}"><b>${v<1?v.toFixed(2):v.toFixed(1)}</b><i style="height:${Math.max(3,125*v/Math.max(...arr))}px;background:linear-gradient(${colors[i]},${colors[i]}66)"></i><small>${time(trips[i].started_at)}</small></button>`).join('')
