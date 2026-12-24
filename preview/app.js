@@ -2,7 +2,7 @@ import {weather} from './weather.js?v=20261221-7'
 import {mountHUD} from './hud.js?v=clock2'
 import {segmentCache,timeCursor} from './replay-cache.js'
 import {setupNav} from './motion.js'
-import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions} from './assist-stats.js?v=1'
+import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel} from './assist-stats.js?v=20261225-2'
 import marks from './brand.js'
 document.querySelectorAll('[data-brand]').forEach(el=>el.src=marks[el.dataset.brand])
 import {vehicle} from './vehicle.js?v=clock2'
@@ -482,7 +482,7 @@ function stats(){
    <div class="panel glass emptyMetric"><h3>주행 보조</h3><div class="ghostRing">— %</div><small>OP / MADS 개입 비율 대기</small><div class="ghostBar"></div></div>
    <div class="panel glass emptyMetric"><h3>디젤 연비 · 주행</h3><div class="big">0.0 <small>km</small></div><small>주행 후 평균 속도·거리 집계</small><div class="ghostBar"></div></div>
    <div class="panel glass emptyMetric"><h3>DSG 기어 · RPM</h3><div class="big">—</div><small>실측 CAN 표본 수집 대기</small><div class="ghostBar"></div></div>
-  </div>${LIVE_MODE?renderAssistPanel(selDate):''}</div>`
+  </div>${LIVE_MODE?renderAssistPanel(selDate)+renderDpfPanel(liveState?.values):''}</div>`
   if(LIVE_MODE)mountAssistInteractions($('#stats'),selDate,stats)
   return
  }
@@ -509,7 +509,7 @@ function stats(){
  ${econHtml}
  ${gears.length?panel('DSG 기어 분포',donut(top,'최다 표본',gears)):panel('DSG 기어 분포','<small>표본 없음</small>')}
  ${rpmHtml}
- ${LIVE_MODE?renderAssistPanel(selDate):''}
+ ${LIVE_MODE?renderAssistPanel(selDate)+renderDpfPanel(liveState?.values):''}
  </div>`
  if(LIVE_MODE)mountAssistInteractions($('#stats'),selDate,stats)
  function chart(minutes){
