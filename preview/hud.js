@@ -1,4 +1,4 @@
-import {drawSunnyPilotHud} from './sunnypilot-hud-overlay.js?v=leadbar1'
+import {drawSunnyPilotHud} from './sunnypilot-hud-overlay.js?v=aeb3'
 import {timeCursor} from './replay-cache.js'
 // Frames follow the PC replay's OS04C10 camera projection and centimetre units.
 // The overlay is always drawn in the video's own coordinate space.

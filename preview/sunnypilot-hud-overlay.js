@@ -317,18 +317,18 @@ function render(g,a,e,t,state,half,icbm,ratio){
  }
  const speed=e.clusterKph??a[1]
  const leadDist=a[10],leadRel=a[11]
- if(leadDist!=null&&leadDist>0&&e.alertSize!==3){
+ if(leadDist!=null&&leadDist>0){
   const leadColor=leadDist<20?'#ff8080':leadDist<40?'#ffca66':'#80d8a6'
-  box(1628,75,210,204,35,'#000000a6');box(1625,72,216,210,38,'#ffffff4b',true)
-  label('앞차 거리',1733,124,34,600,leadColor)
-  label(leadDist<100?leadDist.toFixed(1):Math.round(leadDist),1733,194,72,700,'#fff')
-  label('m',1733,246,30,500,'#ffffffc8')
+  box(1864,75,220,166,34,'#000000a6');box(1861,72,226,172,37,'#ffffff4b',true)
+  label('앞차 거리',1974,114,32,600,leadColor)
+  label(leadDist<100?leadDist.toFixed(1):Math.round(leadDist),1974,170,64,700,'#fff')
+  label('m',1974,216,28,500,'#ffffffc8')
 
   const leadSpd=leadRel!=null&&speed!=null?Math.max(0,Math.round((speed/3.6+leadRel)*3.6)):null
-  box(1864,75,220,204,35,'#000000a6');box(1861,72,226,210,38,'#ffffff4b',true)
-  label('앞차 속도',1974,124,34,600,'#80d8a6')
-  label(leadSpd!=null?leadSpd:'–',1974,194,78,700,leadSpd!=null?'#fff':'#727272')
-  label('km/h',1974,246,30,500,'#ffffffc8')
+  box(1864,255,220,166,34,'#000000a6');box(1861,252,226,172,37,'#ffffff4b',true)
+  label('앞차 속도',1974,294,32,600,'#80d8a6')
+  label(leadSpd!=null?leadSpd:'–',1974,350,64,700,leadSpd!=null?'#fff':'#727272')
+  label('km/h',1974,396,28,500,'#ffffffc8')
  }
  label(speed==null?'–':Math.max(0,Math.round(speed)),1080,180,176)
  label('km/h',1080,290,66,500,'#ffffffc8')
@@ -338,7 +338,7 @@ function render(g,a,e,t,state,half,icbm,ratio){
   g.restore()
  }
  const tex=wheel(lateral&&e.alertStatus===2?'#ff7300':state==='engaged'||state==='lat_only'?'#00ff40':'#fff')
- if(tex&&!e.alertSize){g.save();g.translate(168,1080/ratio-160);g.rotate(-(a[2]||0)*Math.PI/180);g.globalAlpha=state==='disengaged' ? .32 : 1;g.drawImage(tex,-78,-78,156,156);g.restore()}
+ if(tex&&(!e.alertSize||e.alertSize===3)){g.save();g.translate(168,1080/ratio-160);g.rotate(-(a[2]||0)*Math.PI/180);g.globalAlpha=state==='disengaged' ? .32 : 1;g.drawImage(tex,-78,-78,156,156);g.restore()}
  for(const side of ['left','right']){
  const blind=e[side+'Blindspot'],changing=e.laneChangeState&&e.laneChangeState!=='off'&&e.laneChangeDirection===side
  if(!blind&&!e[side+'Blinker']&&!changing)continue
@@ -356,7 +356,30 @@ function render(g,a,e,t,state,half,icbm,ratio){
  g.translate(0,(1080/ratio-1080)/2)
  if(e.alertSize){
  const isReverse=e.alertType==='reverseGear/permanent'||e.alertText1==='Reverse'
- if(isReverse){}else{
+ if(isReverse){}else if(e.alertSize===3){
+  g.save();g.translate(0,1080-1080/ratio);g.scale(1,1/ratio)
+  const vg=g.createRadialGradient(1080,540,420,1080,540,1220)
+  const vrgb=e.alertStatus===2?'185,28,28':e.alertStatus===1?'218,111,37':'21,21,21'
+  vg.addColorStop(0,`rgba(${vrgb},0)`);vg.addColorStop(.55,`rgba(${vrgb},0.08)`);vg.addColorStop(1,`rgba(${vrgb},0.56)`)
+  g.fillStyle=vg;g.fillRect(30,30,2100,1020)
+  const t1=e.alertText1||'',t2=e.alertText2||''
+  font(56,700);const w1=g.measureText(t1).width
+  font(34,500);const w2=g.measureText(t2).width
+  const pw=clamp(Math.max(w1,w2)+250,620,1360),ph=t2?162:118,px=1080-pw/2,py=355
+  g.save();g.shadowColor=e.alertStatus===2?'rgba(239,68,68,.55)':'rgba(0,0,0,.5)';g.shadowBlur=28
+  g.beginPath();g.roundRect(px,py,pw,ph,ph/2)
+  g.fillStyle=e.alertStatus===2?'rgba(127,29,29,.82)':e.alertStatus===1?'rgba(154,52,18,.82)':'rgba(21,21,21,.82)';g.fill()
+  g.restore()
+  g.beginPath();g.roundRect(px,py,pw,ph,ph/2)
+  g.lineWidth=3;g.strokeStyle=e.alertStatus===2?'rgba(255,180,180,.5)':'rgba(255,255,255,.3)';g.stroke()
+  const ix=px+88,iy=py+ph/2
+  g.fillStyle='#facc15';g.beginPath();g.moveTo(ix,iy-32);g.lineTo(ix+36,iy+28);g.lineTo(ix-36,iy+28);g.closePath();g.fill()
+  label('!',ix,iy+6,36,800,'#1f2937')
+  const tx=px+156
+  font(56,700);g.fillStyle='#fff';g.textAlign='left';g.textBaseline='middle';g.fillText(t1,tx,t2?py+56:iy)
+  if(t2){font(34,500);g.fillStyle='rgba(255,255,255,.9)';g.fillText(t2,tx,py+114)}
+  g.restore()
+ }else{
   if(e.alertSize===3){g.translate(0,1080-1080/ratio);g.scale(1,1/ratio)}
   const full=e.alertSize===3,medium=e.alertSize===2,long=e.alertText1?.length>15
   const title=full?(long?132:177):medium?88:74,sub=full?88:66
