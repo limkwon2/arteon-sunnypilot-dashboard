@@ -119,7 +119,6 @@ export function renderAssistPanel(selDate) {
       <circle class="fill" id="asArc" cx="100" cy="100" r="${r}" pathLength="100" stroke-dasharray="${initialDash}" data-target="${targetDash}" transform="rotate(135 100 100)"/>
     </svg>
     <div class="as-center"><b id="asNum">${pct(v.ratio != null ? startRatio : null)}<small>${v.ratio != null ? '%' : ''}</small></b><span>오픈파일럿 주행</span></div>
-    <span class="as-ends l">0</span><span class="as-ends r">100</span>
   </div>`;
 
   const scopeBar = `<div class="as-scope">
