@@ -1,5 +1,5 @@
 import {weather} from './weather.js?v=20261221-7'
-import {mountHUD} from './hud.js?v=leadbar1'
+import {mountHUD} from './hud.js?v=leadbar2'
 import {segmentCache,timeCursor} from './replay-cache.js'
 import {setupNav} from './motion.js'
 import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel,fetchDayInsights,getDayInsights} from './assist-stats.js?v=20261225-4'
@@ -279,6 +279,20 @@ function journey(){
 }
 const sensors=[['속도','speed','km/h'],['엔진','rpm','rpm'],['터보 부스트','boost_bar','bar'],['DSG','gear',''],['냉각수','coolant_c','°C'],['엔진 오일','oil_c','°C'],['미션 오일','dsg_c','°C'],['횡 G','lat_g','g'],['종 G','lon_g','g'],['DPF 재생 후','dpf','km'],['엔진 부하','load_pct','%'],['엑셀','pedal_pct','%'],['브레이크','brake_pct','%'],['토크','torque_nm','Nm'],['흡기','intake_c','°C'],['순간 연비','fuel_lph','km/L']]
 const eventColors={attention:'#f05b78',speed:'#328af6',lane:'#08b899',engage:'#ec9a20'}
+function dpfSinceAt(trip,idx,progress){
+ const curOdo=Number(liveState?.values?.odometer_km)
+ const hist=(liveState?.values?.dpf_history||[]).filter(h=>h&&typeof h.odo_km==='number'&&(!h.date||h.date<=selDate)).sort((a,b)=>a.odo_km-b.odo_km)
+ if(!Number.isFinite(curOdo)||!hist.length)return null
+ const asDays=getAssistData()?.days||[]
+ let afterDayKm=0
+ for(const d of asDays){if(d.date>selDate)afterDayKm+=((d.assist_m||0)+(d.manual_m||0))/1000}
+ let afterTripKm=0
+ for(let k=idx+1;k<trips.length;k++)afterTripKm+=km(trips[k])
+ const tripEndOdo=curOdo-afterDayKm-afterTripKm
+ const curOdoAt=tripEndOdo-km(trip)*(1-Math.min(1,Math.max(0,progress||0)))
+ const regen=[...hist].reverse().find(h=>h.odo_km<=curOdoAt)
+ return regen?Math.max(0,Math.round(curOdoAt-regen.odo_km)):null
+}
 function studio(highlight){
  if(!trips.length){
   const lv=liveState?.values||{}
@@ -298,7 +312,7 @@ function studio(highlight){
  const moment=m.jump?parts.find(p=>p.i===m.jump[0]).sec+m.jump[1]:0
  let sec=highlight?moment:0,playing=false,rate=1,key='',last=0,frame=0,alive=true
  $('#studio').innerHTML=heading('리플레이 스튜디오',selectTrip())+`<div class="stack">
- <div class="panel glass stack"><div class="cols"><div id="viewport"><video playsinline muted id="film"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas><div id="pedalHud" style="position:absolute;right:10px;bottom:10px;z-index:4;display:flex;align-items:flex-end;gap:6px;padding:6px 8px;border-radius:10px;background:rgba(8,14,26,.62);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(8px);pointer-events:none" title="브레이크 / 엑셀 전개량"><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalBrk" style="display:block;width:100%;height:0%;background:#ef4444;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#fca5a5;line-height:1">B</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalGas" style="display:block;width:100%;height:0%;background:#22c55e;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#86efac;line-height:1">A</span></div></div><button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
+ <div class="panel glass stack"><div class="cols"><div id="viewport"><video playsinline muted id="film"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas><div id="pedalHud" style="position:absolute;right:10px;bottom:10px;z-index:4;display:flex;align-items:flex-end;gap:6px;padding:6px 8px;border-radius:10px;background:rgba(8,14,26,.62);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(8px);pointer-events:none" title="OP 요구 가감속 / 브레이크 / 엑셀 전개량"><div style="display:flex;flex-direction:column;align-items:center;gap:3px;padding-right:6px;border-right:1px solid rgba(255,255,255,.14)"><div style="position:relative;width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden"><span style="position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(255,255,255,.35)"></span><i id="pedalOpUp" style="position:absolute;left:0;right:0;bottom:50%;height:0%;background:#38bdf8;border-radius:4px 4px 0 0;transition:height .08s linear"></i><i id="pedalOpDn" style="position:absolute;left:0;right:0;top:50%;height:0%;background:#f59e0b;border-radius:0 0 4px 4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#7dd3fc;line-height:1">OP</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalBrk" style="display:block;width:100%;height:0%;background:#ef4444;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#fca5a5;line-height:1">B</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalGas" style="display:block;width:100%;height:0%;background:#22c55e;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#86efac;line-height:1">A</span></div></div><button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
  <div><div class="split wrap"><b id="stamp"></b><small id="clip"></small><div class="row"><button id="hudToggle" title="sunnypilot 로그 기반 HUD 켜기 / 끄기">HUD</button>${m.jump?'<button id="moment">보조 주행 장면</button>':''}<button id="full" aria-label="영상 전체 화면">${icon('maximize')}</button></div></div>
  <input aria-label="재생 위치" type="range" id="seek" min="0" max="${duration}" step=".1">
  <div class="split wrap"><div class="row"><button id="back">−10초</button><button id="play" class="primary">재생</button><button id="next">+10초</button><select id="rate" aria-label="재생 배속">${[.5,1,2,4,8,16].map(v=>`<option value="${v}" ${v===1?'selected':''}>${v}×</option>`).join('')}</select></div>
@@ -316,8 +330,9 @@ function studio(highlight){
  const hudUrl=f=>LIVE_MODE?MEDIA_API+f+'.hud.json':(HA_DEV?ARCHIVE+'hud/':'/hud/')+f+'.json?v=4'
  const ptUrl=f=>MEDIA_API+f+'.pt.json'
  const moveTo=e=>{seek(e.pos-2);play(true)}
- let frameSpeed
- const attachHud=()=>mountHUD(v,$('#overlay'),$('#hudToggle'),speed=>{frameSpeed=speed},getJSON,hudUrl)
+ let frameSpeed,frameOpAccel
+ const attachHud=()=>mountHUD(v,$('#overlay'),$('#hudToggle'),(speed,opAccel)=>{frameSpeed=speed;frameOpAccel=opAccel},getJSON,hudUrl)
+ if(LIVE_MODE&&!getAssistData())fetchAssistSummary().then(()=>{if(page===2)sync(true)})
  let hud=attachHud()
  function discardVideo(video){
    if(!video)return
@@ -409,11 +424,18 @@ function studio(highlight){
  const brkPct=ptRow&&typeof ptRow[5]==='number'?(ptRow[5]>.3?Math.min(100,Math.round(ptRow[5]/60*100)):0):null
  if($('#pedalGas'))$('#pedalGas').style.height=(gasPct??0)+'%'
  if($('#pedalBrk'))$('#pedalBrk').style.height=(brkPct??0)+'%'
+ if($('#pedalOpUp')&&$('#pedalOpDn')){
+  const oa=typeof frameOpAccel==='number'?frameOpAccel:0
+  $('#pedalOpUp').style.height=(oa>0?Math.min(50,oa/3*50):0)+'%'
+  $('#pedalOpDn').style.height=(oa<0?Math.min(50,-oa/3*50):0)+'%'
+  $('#pedalOpDn').style.background=oa<-1.5?'#fb7185':'#f59e0b'
+ }
  for(const [,s] of sensors){
  const ptVal=ptRow?({rpm:ptRow[1],gear:ptRow[2],boost_bar:ptRow[3],pedal_pct:gasPct,brake_pct:brkPct,fuel_lph:ptRow[6],coolant_c:ptRow[7],oil_c:ptRow[8],dsg_c:ptRow[9],lat_g:ptRow[10],lon_g:ptRow[11],load_pct:ptRow[12],torque_nm:ptRow[13],intake_c:ptRow[14]}[s]):null
  const hasVal=ptVal!=null||(a[s]!=null&&b[s]!=null)
  const lph=s==='fuel_lph'?(ptVal??(hasVal?mix(a[s],b[s]):null)):null
- const value=s==='dpf'?'—':s==='gear'?(ptVal??a.gear??'—'):s==='speed'?curSpd.toFixed(1):s==='fuel_lph'?(lph==null?'—':curSpd>=5?(lph>.05?Math.min(99.9,curSpd/lph).toFixed(1):'99.9'):'0.0'):ptVal!=null?(typeof ptVal==='number'?ptVal.toFixed(s==='boost_bar'?2:0):ptVal):hasVal?mix(a[s],b[s]).toFixed(s.includes('_g')||s==='boost_bar'?2:0):'—'
+ const dpfKm=s==='dpf'?dpfSinceAt(t,sel,duration?sec/duration:0):null
+ const value=s==='dpf'?(dpfKm!=null?String(dpfKm):'—'):s==='gear'?(ptVal??a.gear??'—'):s==='speed'?curSpd.toFixed(1):s==='fuel_lph'?(lph==null?'—':curSpd>=5?(lph>.05?Math.min(99.9,curSpd/lph).toFixed(1):'99.9'):'0.0'):ptVal!=null?(typeof ptVal==='number'?ptVal.toFixed(s==='boost_bar'?2:0):ptVal):hasVal?mix(a[s],b[s]).toFixed(s.includes('_g')||s==='boost_bar'?2:0):'—'
  $('#'+s).textContent=value
  }
  instruments(sec/duration)

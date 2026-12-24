@@ -19,7 +19,9 @@ export function mountHUD(video,canvas,button,onSpeed,getJSON,hudUrl){
  latest=t
  g.clearRect(0,0,canvas.width,canvas.height)
  const i=rowAt(t+.002),a=rows[i],c=cluster[clusterAt(t+.002)]
- onSpeed(a&&a[0]<=t+.002&&t-a[0]<.105?a[1]:null)
+ const ok=a&&a[0]<=t+.002&&t-a[0]<.105
+ const m=ok&&a[17]&&typeof a[17]==='object'?a[17]:null
+ onSpeed(ok?a[1]:null,m&&m.enabled&&Array.isArray(m.accel)&&typeof m.accel[0]==='number'?m.accel[0]:null)
  if(!show||failed||!rows.length||video.readyState<2){erase();return}
  drawSunnyPilotHud(canvas,rows,t,true,c&&c[0]<=t+.002&&t-c[0]<.26?c:null,i)
  canvas.dataset.sample=String(a?.[0]??'')
