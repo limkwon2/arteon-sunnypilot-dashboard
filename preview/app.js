@@ -2,7 +2,7 @@ import {weather} from './weather.js?v=20261221-7'
 import {mountHUD} from './hud.js?v=clock2'
 import {segmentCache,timeCursor} from './replay-cache.js'
 import {setupNav} from './motion.js'
-import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel,fetchDayInsights,getDayInsights} from './assist-stats.js?v=20261225-3'
+import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel,fetchDayInsights,getDayInsights} from './assist-stats.js?v=20261225-4'
 import marks from './brand.js'
 document.querySelectorAll('[data-brand]').forEach(el=>el.src=marks[el.dataset.brand])
 import {vehicle} from './vehicle.js?v=clock2'

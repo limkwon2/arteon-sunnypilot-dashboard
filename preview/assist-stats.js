@@ -289,14 +289,15 @@ export function mountAssistInteractions(root, selDate, onRerender) {
 
 export function renderDpfPanel(lv) {
   const hist = Array.isArray(lv?.dpf_history) ? lv.dpf_history.slice(0, 5).reverse() : [];
-  const avg = lv?.dpf_avg_interval_km != null ? Math.round(Number(lv.dpf_avg_interval_km)) : null;
+  const overallAvg = lv?.dpf_avg_interval_km != null ? Math.round(Number(lv.dpf_avg_interval_km)) : null;
   const since = lv?.dpf_since_regen_km != null ? Math.round(Number(lv.dpf_since_regen_km)) : null;
   const rem = lv?.dpf_remaining_km != null ? Math.round(Number(lv.dpf_remaining_km)) : null;
   const lastOdo = lv?.dpf_last_regen_odo_km != null ? Math.round(Number(lv.dpf_last_regen_odo_km)) : null;
   const active = !!lv?.dpf_regen_active;
 
   const intervals = hist.map(h => Number(h?.interval_km || 0)).filter(x => x > 0);
-  const yMax = Math.max(600, ...(intervals.length ? intervals : [500]), avg || 0) * 1.12;
+  const recentAvg = intervals.length ? Math.round(intervals.reduce((a, b) => a + b, 0) / intervals.length) : overallAvg;
+  const yMax = Math.max(600, ...(intervals.length ? intervals : [500]), recentAvg || 0) * 1.12;
 
   const slots = [];
   for (let i = 0; i < 5; i++) {
@@ -323,13 +324,13 @@ export function renderDpfPanel(lv) {
     }
   }
 
-  const avgPct = avg && avg > 0 ? Math.min(96, Math.max(8, (avg / yMax) * 100)) : null;
+  const avgPct = recentAvg && recentAvg > 0 ? Math.min(96, Math.max(8, (recentAvg / yMax) * 100)) : null;
   const statusSub = active ? '현재 DPF 재생 진행 중' : (hist.length ? `최근 ${hist.length}건 기록 · 최대 5회 표시` : 'DPF 재생 이력 수집 대기 중');
 
   return `<div class="panel glass dpfCard" id="dpfCard">
     <div class="dpf-head"><h3>DPF 재생 주기</h3><span class="sub">${esc(statusSub)}</span></div>
     <div class="dpf-top">
-      <div><div class="big">${avg != null ? nf(avg) : '—'}<small>km 평균</small></div></div>
+      <div><div class="big">${recentAvg != null ? nf(recentAvg) : '—'}<small>km 최근 5회 평균${overallAvg != null ? ` (전체 평균 ${nf(overallAvg)} km)` : ''}</small></div></div>
       <div class="dpf-pills">
         <span>마지막 재생 후 <b>${since != null ? nf(since) + ' km' : '—'}</b></span>
         <span>마지막 ODO <b>${lastOdo != null ? nf(lastOdo) + ' km' : '—'}</b></span>
@@ -337,7 +338,7 @@ export function renderDpfPanel(lv) {
       </div>
     </div>
     <div class="dpf-bars">
-      ${avgPct != null ? `<div class="dpf-avg" style="bottom:${avgPct.toFixed(1)}%"><em>평균 ${nf(avg)} km</em></div>` : ''}
+      ${avgPct != null ? `<div class="dpf-avg" style="bottom:${avgPct.toFixed(1)}%"><em>최근 평균 ${nf(recentAvg)} km</em></div>` : ''}
       ${slots.map(s => `<div class="dpf-col ${s.cls}"><b>${esc(s.val)}</b><div class="dpf-bar" style="height:${s.hPct.toFixed(1)}%"></div></div>`).join('')}
     </div>
     <div class="dpf-xl">${slots.map(s => `<div><strong>${esc(s.date)}</strong><small>${esc(s.odo)}</small></div>`).join('')}</div>
