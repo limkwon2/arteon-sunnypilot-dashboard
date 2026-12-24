@@ -83,7 +83,6 @@ $('#reset').onclick=()=>model?.home()
 document.documentElement.classList.toggle('dark',localStorage.theme==='dark')
 $('#theme').onclick=()=>{manualTheme=true;localStorage.theme=document.documentElement.classList.toggle('dark')?'dark':'light';theme()}
 const amps=[40,38,41,35,34,37,28,32,30,31,22,24,21,25,20,27,25,29,22,19,22,15,20,17,19,16]
-$('#pilot').onclick=()=>{state.op=!state.op;update()}
 function update(){
  spinUI()
  if(!state.drive)state.op=false
@@ -91,7 +90,7 @@ function update(){
  $('#garage').classList.toggle('moving',state.drive)
  $('#pilot').classList.toggle('engaged',!!state.op)
  $('#pilot').innerHTML=icon('waypoints')+(state.op?'OP ON':'OP OFF')
- $('#pilot').title='오픈파일럿 시뮬레이션'
+ $('#pilot').title=LIVE_MODE?(state.op?'openpilot · 활성':'수동 주행'):'오픈파일럿 시뮬레이션'
  $('#pilotHud').innerHTML='<b>'+state.speed+' <small>km/h</small></b><span>'+(state.op?'openpilot · 활성':'수동 주행')+'</span>'
  $('#pilotHud').classList.toggle('engaged',!!state.op)
  const off=state.net==='오프라인'
@@ -133,11 +132,12 @@ function simulate(){
 }
 if(LIVE_MODE){
  $('#settings').hidden=true
- for(const sel of ['#net','#doors','#drive','#lights']){const el=$(sel);if(el)el.style.cursor='default'}
+ for(const sel of ['#net','#doors','#drive','#lights','#pilot']){const el=$(sel);if(el){el.style.cursor='default';el.style.pointerEvents='none';el.setAttribute('aria-disabled','true')}}
 }else{
  $('#settings').onclick=$('#doors').onclick=$('#net').onclick=simulate
  $('#drive').onclick=()=>{state.drive=!state.drive;state.speed=state.drive?78:0;opened().forEach(k=>state[k]=false);update()}
  $('#lights').onclick=()=>{state.light=!state.light;update()}
+ $('#pilot').onclick=()=>{state.op=!state.op;update()}
 }
 let clearMini=()=>{}
 function overview(){
