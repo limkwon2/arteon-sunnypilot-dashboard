@@ -277,7 +277,7 @@ function journey(){
  document.querySelectorAll('[data-trip]').forEach(b=>b.onclick=()=>focus(+b.dataset.trip))
  focus(sel,true)
 }
-const sensors=[['속도','speed','km/h'],['엔진','rpm','rpm'],['터보 부스트','boost_bar','bar'],['DSG','gear',''],['냉각수','coolant_c','°C'],['엔진 오일','oil_c','°C'],['미션 오일','dsg_c','°C'],['횡 G','lat_g','g'],['종 G','lon_g','g'],['DPF 재생 후','dpf','km'],['엔진 부하','load_pct','%'],['페달','pedal_pct','%'],['토크','torque_nm','Nm'],['흡기','intake_c','°C'],['연료 소모','fuel_lph','L/h']]
+const sensors=[['속도','speed','km/h'],['엔진','rpm','rpm'],['터보 부스트','boost_bar','bar'],['DSG','gear',''],['냉각수','coolant_c','°C'],['엔진 오일','oil_c','°C'],['미션 오일','dsg_c','°C'],['횡 G','lat_g','g'],['종 G','lon_g','g'],['DPF 재생 후','dpf','km'],['엔진 부하','load_pct','%'],['엑셀','pedal_pct','%'],['브레이크','brake_pct','%'],['토크','torque_nm','Nm'],['흡기','intake_c','°C'],['순간 연비','fuel_lph','km/L']]
 const eventColors={attention:'#f05b78',speed:'#328af6',lane:'#08b899',engage:'#ec9a20'}
 function studio(highlight){
  if(!trips.length){
@@ -298,7 +298,7 @@ function studio(highlight){
  const moment=m.jump?parts.find(p=>p.i===m.jump[0]).sec+m.jump[1]:0
  let sec=highlight?moment:0,playing=false,rate=1,key='',last=0,frame=0,alive=true
  $('#studio').innerHTML=heading('리플레이 스튜디오',selectTrip())+`<div class="stack">
- <div class="panel glass stack"><div class="cols"><div id="viewport"><video playsinline muted id="film"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas><button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
+ <div class="panel glass stack"><div class="cols"><div id="viewport"><video playsinline muted id="film"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas><div id="pedalHud" style="position:absolute;right:10px;bottom:10px;z-index:4;display:flex;align-items:flex-end;gap:6px;padding:6px 8px;border-radius:10px;background:rgba(8,14,26,.62);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(8px);pointer-events:none" title="브레이크 / 엑셀 전개량"><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalBrk" style="display:block;width:100%;height:0%;background:#ef4444;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#fca5a5;line-height:1">B</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalGas" style="display:block;width:100%;height:0%;background:#22c55e;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#86efac;line-height:1">A</span></div></div><button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
  <div><div class="split wrap"><b id="stamp"></b><small id="clip"></small><div class="row"><button id="hudToggle" title="sunnypilot 로그 기반 HUD 켜기 / 끄기">HUD</button>${m.jump?'<button id="moment">보조 주행 장면</button>':''}<button id="full" aria-label="영상 전체 화면">${icon('maximize')}</button></div></div>
  <input aria-label="재생 위치" type="range" id="seek" min="0" max="${duration}" step=".1">
  <div class="split wrap"><div class="row"><button id="back">−10초</button><button id="play" class="primary">재생</button><button id="next">+10초</button><select id="rate" aria-label="재생 배속">${[.5,1,2,4,8,16].map(v=>`<option value="${v}" ${v===1?'selected':''}>${v}×</option>`).join('')}</select></div>
@@ -405,11 +405,15 @@ function studio(highlight){
  if(!map.getBounds().contains(point))map.panTo(point,{animate:false})
  const a=t.session_telemetry?.[j]||{},b=t.session_telemetry?.[k]||a,ptRow=ptRows[Math.min(ptRows.length-1,Math.max(0,Math.round(offset*5)))]
  const curSpd=frameSpeed??(r[j]&&r[k]?mix(r[j].speed_kph,r[k].speed_kph):0)
+ const gasPct=ptRow&&typeof ptRow[4]==='number'?Math.min(100,Math.max(0,Math.round(ptRow[4]))):null
+ const brkPct=ptRow&&typeof ptRow[5]==='number'?(ptRow[5]>.3?Math.min(100,Math.round(ptRow[5]/60*100)):0):null
+ if($('#pedalGas'))$('#pedalGas').style.height=(gasPct??0)+'%'
+ if($('#pedalBrk'))$('#pedalBrk').style.height=(brkPct??0)+'%'
  for(const [,s] of sensors){
- const ptVal=ptRow?({rpm:ptRow[1],gear:ptRow[2],boost_bar:ptRow[3],pedal_pct:ptRow[4],fuel_lph:ptRow[6],coolant_c:ptRow[7],oil_c:ptRow[8],dsg_c:ptRow[9],lat_g:ptRow[10],lon_g:ptRow[11],load_pct:ptRow[12],torque_nm:ptRow[13],intake_c:ptRow[14]}[s]):null
+ const ptVal=ptRow?({rpm:ptRow[1],gear:ptRow[2],boost_bar:ptRow[3],pedal_pct:gasPct,brake_pct:brkPct,fuel_lph:ptRow[6],coolant_c:ptRow[7],oil_c:ptRow[8],dsg_c:ptRow[9],lat_g:ptRow[10],lon_g:ptRow[11],load_pct:ptRow[12],torque_nm:ptRow[13],intake_c:ptRow[14]}[s]):null
  const hasVal=ptVal!=null||(a[s]!=null&&b[s]!=null)
  const lph=s==='fuel_lph'?(ptVal??(hasVal?mix(a[s],b[s]):null)):null
- const value=s==='dpf'?'—':s==='gear'?(ptVal??a.gear??'—'):s==='speed'?curSpd.toFixed(1):s==='fuel_lph'?(lph==null?'—':curSpd>=5?(lph>.05?Math.min(99.9,curSpd/lph).toFixed(1):'99.9'):'0.0'):ptVal!=null?(typeof ptVal==='number'?ptVal.toFixed(s==='boost_bar'?2:1&&0):ptVal):hasVal?mix(a[s],b[s]).toFixed(s.includes('_g')||s==='boost_bar'?2:0):'—'
+ const value=s==='dpf'?'—':s==='gear'?(ptVal??a.gear??'—'):s==='speed'?curSpd.toFixed(1):s==='fuel_lph'?(lph==null?'—':curSpd>=5?(lph>.05?Math.min(99.9,curSpd/lph).toFixed(1):'99.9'):'0.0'):ptVal!=null?(typeof ptVal==='number'?ptVal.toFixed(s==='boost_bar'?2:0):ptVal):hasVal?mix(a[s],b[s]).toFixed(s.includes('_g')||s==='boost_bar'?2:0):'—'
  $('#'+s).textContent=value
  }
  instruments(sec/duration)
@@ -463,7 +467,7 @@ function cockpit(t){
  return `<div class="glass instruments"><div class="meters">${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}<div class="gearRead">${read('gear',!!t)}${read('boost_bar',!!t)}</div></div>
  ${t?trace(t):`<div class="thermal"><label>${icon('thermometer')}유체 온도</label><div class="tempRow">${['coolant_c','oil_c','dsg_c'].map(k=>read(k,false)).join('')}</div></div>`}
  <div class="gBox"><div class="scope"><i></i></div><div>${read('lat_g',!!t)}${read('lon_g',!!t)}</div></div>
- <details class="sensors"><summary>센서 상세 <small>${t?'온도 · 부하 · 토크 · 연비 · DPF':'부하 · 토크 · 연료 · DPF'}</small></summary><div class="sensorList">${[...(t?['coolant_c','oil_c','dsg_c']:[]),'load_pct','pedal_pct','torque_nm','intake_c','fuel_lph','dpf'].map(k=>read(k,!!t)).join('')}</div></details></div>`
+ <details class="sensors"><summary>센서 상세 <small>${t?'온도 · 부하 · 토크 · 연비 · DPF':'부하 · 토크 · 연료 · DPF'}</small></summary><div class="sensorList">${[...(t?['coolant_c','oil_c','dsg_c']:[]),'load_pct','pedal_pct',...(t?['brake_pct']:[]),'torque_nm','intake_c','fuel_lph','dpf'].map(k=>read(k,!!t)).join('')}</div></details></div>`
 }
 function instruments(pct){
  for(const [id,max] of [['speed',220],['rpm',6000]]){
@@ -491,6 +495,7 @@ function stats(){
    <div class="panel glass emptyMetric"><h3>DSG 기어 · RPM</h3><div class="big">—</div><small>실측 CAN 표본 수집 대기</small><div class="ghostBar"></div></div>
   </div>${LIVE_MODE?renderAssistPanel(selDate)+renderDpfPanel(liveState?.values):''}</div>`
   if(LIVE_MODE)mountAssistInteractions($('#stats'),selDate,stats)
+  icons()
   return
  }
  if(LIVE_MODE&&!getDayInsights(selDate))fetchDayInsights(selDate).then(d=>{if(d&&page===3)stats()})
@@ -528,6 +533,7 @@ function stats(){
  $('#columns').querySelectorAll('button').forEach(b=>b.onclick=()=>{sel=+b.dataset.session;go(1);$('[data-trip="'+sel+'"]').click()})
  }
  $('#byKm').onclick=()=>chart(false);$('#byMin').onclick=()=>chart(true);chart(false)
+ icons()
 }
 function health(){
  const lv=liveState?.values||{}
