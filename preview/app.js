@@ -320,7 +320,7 @@ function studio(highlight){
  ${cockpit(t)}<small>HUD는 영상 프레임에 맞춘 로그 시각화입니다. 지도는 GPS 표본 사이를 보간하며 이벤트 시각은 추정값입니다. 세션 DPF 기록 없음.</small><small class="credit">This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed under a custom license requiring permission for use.</small></div>`
  makeMap('syncMap')
  $('#trace').onclick=e=>{const r=$('#trace').getBoundingClientRect();seek(duration*(e.clientX-r.left)/r.width)}
- $('#trace').onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(sec+(e.key==='ArrowLeft'?-10:10))}};L.polyline(coords(t),{weight:4,color:colors[sel]}).addTo(map)
+ $('#trace').onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(sec+(e.key==='ArrowLeft'?-10:10))}};L.polyline(coords(t),{weight:4,color:colors[sel%colors.length]}).addTo(map)
  map.fitBounds(coords(t),{padding:[20,20],maxZoom:16})
  const pointer=pin(coords(t)[0],'','#1265e9',19)
  let v=$('#film'),standby=null,standbyFile='',activePart=null,pendingOffset=null,lastUI=-Infinity
