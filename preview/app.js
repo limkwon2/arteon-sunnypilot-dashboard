@@ -273,7 +273,7 @@ function journey(){
  <div class="data split wrap"><button id="end">${icon('map-pin')}${i===trips.length-1?'최종 주차':'세션 도착지'} · ${y.toFixed(5)}, ${x.toFixed(5)}</button><div class="row"><a target="_blank" rel="noreferrer" href="https://map.naver.com/v5/search/${y}%2C%20${x}">네이버 지도 ↗</a><a target="_blank" rel="noreferrer" href="https://map.kakao.com/link/map/Arteon,${y},${x}">카카오맵 ↗</a></div></div>${park?(()=>{
   const id=t.id?.slice(0,8)||'',m=idx[id]||{},lp=m.parts?.length?m.parts.at(-1):null,seg=(lp&&typeof lp==='object'?lp.i:lp)??Math.max(0,Math.floor((t.duration_s||0)/60))
   const pfx=LIVE_MODE?MEDIA_API:HA_DEV?ARCHIVE+'media/':'/'
-  return `<div id="parkCamCard" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><div class="split wrap" style="margin-bottom:8px"><small style="color:var(--muted)">${icon('camera')} 최종 주차 전방 카메라 · ${time(t.ended_at)} (#${seg})</small><button id="parkPlay5" type="button" style="font-size:12px;padding:4px 10px">${icon('play')} 마지막 5초</button></div><video id="parkVid" playsinline muted preload="metadata" src="${pfx}${id}_${seg}.mp4" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#0a1220;display:block"></video><small id="parkCamStatus" style="display:block;margin-top:6px;color:var(--muted)">마지막 주차 시점 정지 프레임</small></div>`
+  return `<div id="parkCamCard" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><div class="split wrap" style="margin-bottom:8px"><small style="color:var(--muted)">${icon('camera')} 최종 주차 전방 카메라 · ${time(t.ended_at)} (#${seg})</small><button id="parkPlay5" type="button" style="font-size:12px;padding:4px 10px">${icon('play')} 마지막 1분</button></div><video id="parkVid" playsinline muted preload="metadata" src="${pfx}${id}_${seg}.mp4" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#0a1220;display:block"></video><small id="parkCamStatus" style="display:block;margin-top:6px;color:var(--muted)">마지막 주차 시점 정지 프레임</small></div>`
  })():''}`
  if(park&&$('#parkVid')){
   const pv=$('#parkVid'),id=t.id?.slice(0,8)||'',m=idx[id]||{},lp=m.parts?.length?m.parts.at(-1):null
@@ -284,7 +284,7 @@ function journey(){
    if(!triedPrev&&seg>0){triedPrev=true;seg-=1;pv.src=`${pfx}${id}_${seg}.mp4`;pv.load();return}
    if($('#parkCamStatus'))$('#parkCamStatus').textContent='주차 시점 영상이 아직 업로드되지 않았습니다.'
   }
-  if($('#parkPlay5'))$('#parkPlay5').onclick=()=>{if(Number.isFinite(pv.duration)){pv.currentTime=Math.max(0,pv.duration-5);pv.play().catch(()=>{})}}
+  if($('#parkPlay5'))$('#parkPlay5').onclick=()=>{if(Number.isFinite(pv.duration)){pv.currentTime=Math.max(0,pv.duration-60);pv.play().catch(()=>{})}}
  }
  $('#end').onclick=()=>map.setView(end,17);icons()
  }
