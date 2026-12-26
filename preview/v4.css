@@ -116,3 +116,65 @@ html.dark .calFoot{border-top-color:rgba(255,255,255,.1)}
 .calLegend{display:inline-flex;align-items:center;gap:5px}
 .calTodayBtn{border:0;background:transparent;color:#286ef2;font-weight:700;font-size:11.5px;cursor:pointer;padding:2px 6px;border-radius:8px}
 html.dark .calTodayBtn{color:#60a5fa}
+/* Replay Telemetry v1 */
+.rpCockpit{display:grid;gap:12px}
+.rpCluster{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:center;padding:16px 18px}
+.rpCluster .meter{margin:0 auto}
+.rpGearCard,.rpGCard{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.rpGearCard label,.rpGCard label,.rpCard h4{margin:0;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.rpGearPill{display:inline-flex;align-items:center;justify-content:center;min-width:74px;padding:5px 14px;border-radius:999px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.42);color:#e0f2fe;font-size:16px;font-weight:700;letter-spacing:.04em}
+:root:not(.dark) .rpGearPill{color:#0369a1;background:rgba(14,165,233,.12);border-color:rgba(14,165,233,.35)}
+.rpBoostVal{display:flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums}
+.rpBoostVal b{font-size:24px;font-weight:700;color:var(--ink,#f3f4f4)}
+.rpBoostVal small{font-size:12px;color:var(--muted)}
+.rpBar{width:100%;max-width:150px;height:8px;border-radius:999px;background:rgba(255,255,255,.09);overflow:hidden}
+:root:not(.dark) .rpBar,:root:not(.dark) .rpSegBar,:root:not(.dark) .rpPedalTrack{background:rgba(15,23,42,.08)}
+.rpBar i{display:block;height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#0ea5e9,#38bdf8);transition:width .12s linear}
+.rpGWrap{display:flex;align-items:center;gap:12px}
+.rpGVals{display:grid;gap:4px;text-align:left}
+.rpGVals .datum small{font-size:10.5px}
+.rpGVals .datum strong{font-size:13px}
+.rpTraceCard{padding:14px 18px}
+.rpTraceCard #trace{height:82px;margin:8px 0 6px}
+.rpGrid{display:grid;grid-template-columns:1.15fr 1fr 1.15fr .72fr;gap:12px}
+.rpCard{padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+.rpTempRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:center}
+.rpMiniArc{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.rpMiniArc svg{width:68px;height:58px}
+.rpMiniArc circle{fill:none;stroke-width:6;stroke-linecap:round;transform:rotate(135deg);transform-origin:36px 36px}
+.rpMiniArc circle:first-child{stroke:rgba(255,255,255,.1);stroke-dasharray:75 100}
+:root:not(.dark) .rpMiniArc circle:first-child,:root:not(.dark) .rpDpfRing circle:first-child{stroke:rgba(15,23,42,.1)}
+.rpMiniArc circle:last-child{stroke:#04ae8b;stroke-dasharray:0 100;transition:stroke-dasharray .2s,stroke .2s}
+.rpMiniArc b{margin-top:-36px;margin-bottom:10px;font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.rpMiniArc span{font-size:11px;color:var(--muted)}
+.rpMeterRow{display:grid;gap:5px}
+.rpMeterRow .split{font-size:12px}
+.rpMeterRow .split b{font-variant-numeric:tabular-nums}
+.rpSegBar{height:9px;border-radius:5px;background:rgba(255,255,255,.09);overflow:hidden;position:relative}
+.rpSegBar i{display:block;height:100%;width:0%;border-radius:5px;transition:width .12s linear}
+.rpIntakePill{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;padding:4px 10px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid var(--line);font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.rpIntakePill b{color:var(--ink,#f3f4f4)}
+.rpEconDpf{display:grid;grid-template-columns:1.1fr .9fr;gap:10px;align-items:stretch}
+.rpSubBox{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(56,189,248,.22);display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+.rpSubBox.dpf{border-color:var(--line);align-items:center;text-align:center}
+.rpSubBox .bigVal{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.rpSubBox .bigVal small{font-size:11px;font-weight:500;color:var(--muted)}
+.rpDpfRing{position:relative;width:64px;height:64px;display:grid;place-items:center}
+.rpDpfRing svg{width:64px;height:64px;transform:rotate(-90deg)}
+.rpDpfRing circle{fill:none;stroke-width:6;stroke-linecap:round}
+.rpDpfRing circle:first-child{stroke:rgba(255,255,255,.1)}
+.rpDpfRing circle:last-child{stroke:#38bdf8;stroke-dasharray:0 100;transition:stroke-dasharray .25s}
+.rpDpfRing span{position:absolute;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.rpPedalCols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;flex:1;align-items:end}
+.rpPedalCol{display:flex;flex-direction:column;align-items:center;gap:5px;height:100%}
+.rpPedalTrack{width:16px;height:68px;border-radius:7px;background:rgba(255,255,255,.09);overflow:hidden;display:flex;align-items:flex-end}
+.rpPedalTrack i{display:block;width:100%;height:0%;border-radius:7px;transition:height .08s linear}
+.rpPedalCol small{font-size:11px;color:var(--muted)}
+.rpPedalCol b{font-size:12.5px;font-variant-numeric:tabular-nums}
+@media(max-width:1060px){
+ .rpCluster{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rpGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+ .rpGrid{grid-template-columns:1fr}
+}

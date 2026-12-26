@@ -501,19 +501,71 @@ function trace(t){
  return `<div class="traceBox"><div class="split"><label>주행 속도</label><small>최고 ${Math.max(...t.route.map(p=>p.speed_kph)).toFixed(0)} km/h</small></div><div id="trace" tabindex="0" role="slider" aria-label="속도 그래프에서 재생 위치 선택" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="blueFill" x2="0" y2="1"><stop stop-color="var(--blue)" stop-opacity=".42"/><stop offset="1" stop-color="var(--blue)" stop-opacity="0"/></linearGradient></defs><polygon points="0,100 ${points.join(' ')} 100,100" fill="url(#blueFill)"/><polyline points="${points.join(' ')}" fill="none" stroke="var(--blue)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><i></i></div><div class="split"><small>${time(t.started_at)}</small><small>${time(t.ended_at)}</small></div></div>`
 }
 function cockpit(t){
- return `<div class="glass instruments"><div class="meters">${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}<div class="gearRead">${read('gear',!!t)}${read('boost_bar',!!t)}</div></div>
- ${t?trace(t):`<div class="thermal"><label>${icon('thermometer')}유체 온도</label><div class="tempRow">${['coolant_c','oil_c','dsg_c'].map(k=>read(k,false)).join('')}</div></div>`}
- <div class="gBox"><div class="scope"><i></i></div><div>${read('lat_g',!!t)}${read('lon_g',!!t)}</div></div>
- <details class="sensors"><summary>센서 상세 <small>${t?'온도 · 부하 · 토크 · 연비 · DPF':'부하 · 토크 · 연료 · DPF'}</small></summary><div class="sensorList">${[...(t?['coolant_c','oil_c','dsg_c']:[]),'load_pct','pedal_pct',...(t?['brake_pct']:[]),'torque_nm','intake_c','fuel_lph','dpf'].map(k=>read(k,!!t)).join('')}</div></details></div>`
+ if(t){
+  const miniArc=(k,lbl)=>`<div class="rpMiniArc"><svg viewBox="0 0 72 64"><circle cx="36" cy="36" r="28" pathLength="100"/><circle id="arc-${k}" cx="36" cy="36" r="28" pathLength="100"/></svg><b><span id="${k}">—</span>°C</b><span>${lbl}</span></div>`
+  return `<div class="rpCockpit">
+  <div class="glass rpCluster">
+   ${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}
+   <div class="rpGearCard"><label>기어 / 부스트</label><span class="rpGearPill" id="gear">—</span><div class="rpBoostVal"><b id="boost_bar">—</b><small>bar</small></div><div class="rpBar"><i id="bar-boost"></i></div></div>
+   <div class="rpGCard"><label>G-Force</label><div class="rpGWrap"><div class="scope"><i></i></div><div class="rpGVals">${read('lat_g',true)}${read('lon_g',true)}</div></div></div>
+  </div>
+  <div class="glass rpTraceCard">${trace(t)}</div>
+  <div class="rpGrid">
+   <div class="glass rpCard"><h4>유체 온도</h4><div class="rpTempRow">${miniArc('coolant_c','냉각수')}${miniArc('oil_c','엔진오일')}${miniArc('dsg_c','미션오일')}</div></div>
+   <div class="glass rpCard"><h4>부하 · 토크 · 흡기</h4>
+    <div class="rpMeterRow"><div class="split"><span>엔진 부하</span><b><span id="load_pct">—</span>%</b></div><div class="rpSegBar"><i id="bar-load" style="background:linear-gradient(90deg,#10b981,#f59e0b)"></i></div></div>
+    <div class="rpMeterRow"><div class="split"><span>토크</span><b><span id="torque_nm">—</span> Nm</b></div><div class="rpSegBar"><i id="bar-torque" style="background:linear-gradient(90deg,#2563eb,#38bdf8)"></i></div></div>
+    <span class="rpIntakePill">흡기 <b><span id="intake_c">—</span>°C</b></span>
+   </div>
+   <div class="glass rpCard"><h4>연비 · DPF</h4>
+    <div class="rpEconDpf">
+     <div class="rpSubBox"><small style="color:var(--muted)">순간 연비</small><div class="bigVal"><span id="fuel_lph">—</span> <small>km/L</small></div><div class="rpSegBar"><i id="bar-fuel" style="background:linear-gradient(90deg,#10b981,#34d399)"></i></div></div>
+     <div class="rpSubBox dpf"><div class="rpDpfRing"><svg viewBox="0 0 66 66"><circle cx="33" cy="33" r="27" pathLength="100"/><circle id="arc-dpf" cx="33" cy="33" r="27" pathLength="100"/></svg><span id="dpf_pct">—</span></div><small style="color:var(--muted)">DPF 재생 후</small><b style="font-size:13px"><span id="dpf">—</span> km</b></div>
+    </div>
+   </div>
+   <div class="glass rpCard"><h4>페달</h4>
+    <div class="rpPedalCols">
+     <div class="rpPedalCol"><small>엑셀</small><div class="rpPedalTrack"><i id="bar-pedal" style="background:linear-gradient(180deg,#4ade80,#16a34a)"></i></div><b><span id="pedal_pct">—</span>%</b></div>
+     <div class="rpPedalCol"><small>브레이크</small><div class="rpPedalTrack"><i id="bar-brake" style="background:linear-gradient(180deg,#f87171,#dc2626)"></i></div><b><span id="brake_pct">—</span>%</b></div>
+    </div>
+   </div>
+  </div></div>`
+ }
+ return `<div class="glass instruments"><div class="meters">${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}<div class="gearRead">${read('gear',false)}${read('boost_bar',false)}</div></div>
+ <div class="thermal"><label>${icon('thermometer')}유체 온도</label><div class="tempRow">${['coolant_c','oil_c','dsg_c'].map(k=>read(k,false)).join('')}</div></div>
+ <div class="gBox"><div class="scope"><i></i></div><div>${read('lat_g',false)}${read('lon_g',false)}</div></div>
+ <details class="sensors"><summary>센서 상세 <small>부하 · 토크 · 연료 · DPF</small></summary><div class="sensorList">${['load_pct','pedal_pct','torque_nm','intake_c','fuel_lph','dpf'].map(k=>read(k,false)).join('')}</div></details></div>`
 }
 function instruments(pct){
  for(const [id,max] of [['speed',220],['rpm',6000]]){
- const x=Math.min(1,Math.max(0,+$('#'+id).textContent/max))
- $('#arc-'+id).style.strokeDasharray=(x*75)+' 100'
+  const el=$('#arc-'+id);if(!el)continue
+  const x=Math.min(1,Math.max(0,+$('#'+id).textContent/max))
+  el.style.strokeDasharray=(x*75)+' 100'
  }
- const norm=k=>Math.max(-42,Math.min(42,Number($('#'+k).textContent)*80))
- $('.scope i').style.transform='translate('+norm('lat_g')+'px,'+(-norm('lon_g'))+'px)'
- if(pct!==undefined){$('#trace i').style.left=pct*100+'%';$('#trace').setAttribute('aria-valuenow',Math.round(pct*100))}
+ for(const [id,max] of [['coolant_c',120],['oil_c',130],['dsg_c',120]]){
+  const el=$('#arc-'+id);if(!el)continue
+  const val=Number($('#'+id)?.textContent)
+  const x=Number.isFinite(val)?Math.min(1,Math.max(0,val/max)):0
+  el.style.strokeDasharray=(x*75)+' 100'
+  el.style.stroke=val>105?'#f59e0b':val>=60?'#04ae8b':'#38bdf8'
+ }
+ const setW=(sel,val,max)=>{const el=$(sel);if(el)el.style.width=(Number.isFinite(val)?Math.min(100,Math.max(0,val/max*100)):0)+'%'}
+ setW('#bar-boost',Number($('#boost_bar')?.textContent),1.8)
+ setW('#bar-load',Number($('#load_pct')?.textContent),100)
+ setW('#bar-torque',Number($('#torque_nm')?.textContent),400)
+ setW('#bar-fuel',Number($('#fuel_lph')?.textContent),30)
+ const setH=(sel,val)=>{const el=$(sel);if(el)el.style.height=(Number.isFinite(val)?Math.min(100,Math.max(0,val)):0)+'%'}
+ setH('#bar-pedal',Number($('#pedal_pct')?.textContent))
+ setH('#bar-brake',Number($('#brake_pct')?.textContent))
+ const dpfEl=$('#arc-dpf'),dpfVal=Number($('#dpf')?.textContent)
+ if(dpfEl){
+  const p=Number.isFinite(dpfVal)?Math.min(100,Math.max(0,Math.round(dpfVal/500*100))):0
+  dpfEl.style.strokeDasharray=p+' 100'
+  if($('#dpf_pct'))$('#dpf_pct').textContent=Number.isFinite(dpfVal)?p+'%':'—'
+ }
+ const norm=k=>Math.max(-42,Math.min(42,Number($('#'+k)?.textContent)*80))
+ if($('.scope i'))$('.scope i').style.transform='translate('+norm('lat_g')+'px,'+(-norm('lon_g'))+'px)'
+ if(pct!==undefined&&$('#trace')){$('#trace i').style.left=pct*100+'%';$('#trace').setAttribute('aria-valuenow',Math.round(pct*100))}
 }
 function donut(label,sub,items){
  let p=0
