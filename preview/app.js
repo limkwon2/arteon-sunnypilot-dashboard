@@ -504,11 +504,7 @@ function cockpit(t){
  if(t){
   const miniArc=(k,lbl)=>`<div class="rpMiniArc"><svg viewBox="0 0 84 74"><circle cx="42" cy="42" r="33" pathLength="100"/><circle id="arc-${k}" cx="42" cy="42" r="33" pathLength="100"/></svg><b><span id="${k}">—</span>°C</b><span>${lbl}</span></div>`
   return `<div class="rpCockpit">
-  <div class="glass rpClusterOrig">
-   <div class="meters">${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}<div class="gearRead">${read('gear',true)}${read('boost_bar',true)}</div></div>
-   <div class="gBox"><div class="scope"><i></i></div><div>${read('lat_g',true)}${read('lon_g',true)}</div></div>
-  </div>
-  <div class="glass rpTraceCard">${trace(t)}</div>
+  <div class="glass instruments" style="padding-bottom:20px"><div class="meters">${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}<div class="gearRead">${read('gear',true)}${read('boost_bar',true)}</div></div>${trace(t)}<div class="gBox"><div class="scope"><i></i></div><div>${read('lat_g',true)}${read('lon_g',true)}</div></div></div>
   <div class="rpGrid">
    <div class="glass rpCard"><h4>유체 온도</h4><div class="rpTempRow">${miniArc('coolant_c','냉각수')}${miniArc('oil_c','엔진오일')}${miniArc('dsg_c','미션오일')}</div></div>
    <div class="glass rpCard"><h4>부하 · 토크 · 흡기</h4>

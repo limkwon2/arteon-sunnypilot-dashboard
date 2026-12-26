@@ -156,6 +156,7 @@ html.dark .calTodayBtn{color:#60a5fa}
 .rpIntakePill b{color:var(--ink,#f3f4f4)}
 .rpEconDpf{display:grid;grid-template-columns:1.1fr .9fr;gap:10px;align-items:stretch}
 .rpSubBox{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(56,189,248,.22);display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+:root:not(.dark) .rpSubBox{background:rgba(15,23,42,.03);border-color:rgba(14,165,233,.28)}
 .rpSubBox.dpf{border-color:var(--line);align-items:center;text-align:center}
 .rpSubBox .bigVal{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
 .rpSubBox .bigVal small{font-size:11px;font-weight:500;color:var(--muted)}
