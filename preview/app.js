@@ -504,10 +504,9 @@ function cockpit(t){
  if(t){
   const miniArc=(k,lbl)=>`<div class="rpMiniArc"><svg viewBox="0 0 84 74"><circle cx="42" cy="42" r="33" pathLength="100"/><circle id="arc-${k}" cx="42" cy="42" r="33" pathLength="100"/></svg><b><span id="${k}">—</span>°C</b><span>${lbl}</span></div>`
   return `<div class="rpCockpit">
-  <div class="glass rpCluster">
-   ${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}
-   <div class="rpGearCard"><label>기어 / 부스트</label><span class="rpGearPill" id="gear">—</span><div class="rpBoostVal"><b id="boost_bar">—</b><small>bar</small></div><div class="rpBar"><i id="bar-boost"></i></div></div>
-   <div class="rpGCard"><label>G-Force</label><div class="rpGWrap"><div class="scope"><i></i></div><div class="rpGVals">${read('lat_g',true)}${read('lon_g',true)}</div></div></div>
+  <div class="glass rpClusterOrig">
+   <div class="meters">${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}<div class="gearRead">${read('gear',true)}${read('boost_bar',true)}</div></div>
+   <div class="gBox"><div class="scope"><i></i></div><div>${read('lat_g',true)}${read('lon_g',true)}</div></div>
   </div>
   <div class="glass rpTraceCard">${trace(t)}</div>
   <div class="rpGrid">

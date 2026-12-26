@@ -118,8 +118,8 @@ html.dark .calFoot{border-top-color:rgba(255,255,255,.1)}
 html.dark .calTodayBtn{color:#60a5fa}
 /* Replay Telemetry v1 */
 .rpCockpit{display:grid;gap:12px}
-.rpCluster{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:center;padding:16px 18px}
-.rpCluster .meter{margin:0 auto}
+.rpClusterOrig{display:grid;grid-template-columns:1.6fr 1fr;align-items:center;gap:20px;padding:20px 26px;min-width:0}
+@media(max-width:860px){.rpClusterOrig{grid-template-columns:1fr;gap:16px;padding:16px 18px}}
 .rpGearCard,.rpGCard{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
 .rpGearCard label,.rpGCard label,.rpCard h4{margin:0;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .rpGearPill{display:inline-flex;align-items:center;justify-content:center;min-width:74px;padding:5px 14px;border-radius:999px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.42);color:#e0f2fe;font-size:16px;font-weight:700;letter-spacing:.04em}
