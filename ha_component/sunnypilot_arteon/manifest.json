@@ -1,0 +1,9 @@
+{
+  "domain": "sunnypilot_arteon",
+  "name": "SunnyPilot Arteon Terminal Relay",
+  "version": "1.0.0",
+  "documentation": "https://github.com/sunnypilot",
+  "requirements": [],
+  "codeowners": [],
+  "iot_class": "cloud_push"
+}

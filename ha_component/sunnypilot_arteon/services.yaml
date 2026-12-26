@@ -1,0 +1,63 @@
+set_terminal_pin:
+  name: Set Terminal PIN
+  description: 관리자 전용 원격 터미널 2차 PIN을 설정하거나 변경합니다.
+  fields:
+    pin:
+      name: PIN
+      description: 4~20자 사이의 새 PIN 번호
+      required: true
+      selector:
+        text:
+          type: password
+
+daily_summary_and_journal:
+  name: Daily Summary and Journal
+  description: 오늘의 아테온 주행 통계를 차계부에 기록하고 알림을 발송합니다.
+  fields:
+    record_journal:
+      name: Record to Journal
+      description: 차계부 자동 기록 여부
+      default: true
+      selector:
+        boolean: {}
+    date:
+      name: Target Date
+      description: 대상 날짜 (YYYY-MM-DD, 미입력 시 오늘)
+      selector:
+        text: {}
+    force:
+      name: Force
+      description: 중복 방지 무시 여부
+      default: false
+      selector:
+        boolean: {}
+
+morning_weather_briefing:
+  name: Morning Weather Briefing
+  description: 차량 위치 기준 아침 날씨 및 안전운전 브리핑 알림을 발송합니다.
+
+test_auto_refuel:
+  name: Test Auto Refuel
+  description: 카드 결제 알림 매칭 및 오피넷 경유 단가 조회 파이프라인을 테스트합니다.
+  fields:
+    notification_text:
+      name: Notification Text
+      description: 테스트할 결제 알림 문구
+      selector:
+        text: {}
+    lat:
+      name: Latitude
+      selector:
+        number:
+          step: any
+    lon:
+      name: Longitude
+      selector:
+        number:
+          step: any
+    dry_run:
+      name: Dry Run
+      description: true일 경우 실제 차계부에 저장하지 않고 검증만 수행합니다.
+      default: true
+      selector:
+        boolean: {}

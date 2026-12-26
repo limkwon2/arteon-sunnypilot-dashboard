@@ -1,2 +1,12 @@
-frames/
-preview/*.glb
+__pycache__/
+*.pyc
+*.pyo
+*.sqlite3*
+*.db
+*.log
+*.tar
+*token*
+*secret*
+*pin*.json
+.DS_Store
+Thumbs.db
