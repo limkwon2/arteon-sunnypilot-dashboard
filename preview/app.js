@@ -502,7 +502,7 @@ function trace(t){
 }
 function cockpit(t){
  if(t){
-  const miniArc=(k,lbl)=>`<div class="rpMiniArc"><svg viewBox="0 0 72 64"><circle cx="36" cy="36" r="28" pathLength="100"/><circle id="arc-${k}" cx="36" cy="36" r="28" pathLength="100"/></svg><b><span id="${k}">—</span>°C</b><span>${lbl}</span></div>`
+  const miniArc=(k,lbl)=>`<div class="rpMiniArc"><svg viewBox="0 0 84 74"><circle cx="42" cy="42" r="33" pathLength="100"/><circle id="arc-${k}" cx="42" cy="42" r="33" pathLength="100"/></svg><b><span id="${k}">—</span>°C</b><span>${lbl}</span></div>`
   return `<div class="rpCockpit">
   <div class="glass rpCluster">
    ${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}

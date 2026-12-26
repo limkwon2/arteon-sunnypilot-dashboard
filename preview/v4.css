@@ -138,15 +138,15 @@ html.dark .calTodayBtn{color:#60a5fa}
 .rpTraceCard #trace{height:82px;margin:8px 0 6px}
 .rpGrid{display:grid;grid-template-columns:1.15fr 1fr 1.15fr .72fr;gap:12px}
 .rpCard{padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
-.rpTempRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:center}
+.rpTempRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:center;flex:1;align-content:center}
 .rpMiniArc{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
-.rpMiniArc svg{width:68px;height:58px}
-.rpMiniArc circle{fill:none;stroke-width:6;stroke-linecap:round;transform:rotate(135deg);transform-origin:36px 36px}
+.rpMiniArc svg{width:80px;height:68px}
+.rpMiniArc circle{fill:none;stroke-width:6.5;stroke-linecap:round;transform:rotate(135deg);transform-origin:42px 42px}
 .rpMiniArc circle:first-child{stroke:rgba(255,255,255,.1);stroke-dasharray:75 100}
 :root:not(.dark) .rpMiniArc circle:first-child,:root:not(.dark) .rpDpfRing circle:first-child{stroke:rgba(15,23,42,.1)}
 .rpMiniArc circle:last-child{stroke:#04ae8b;stroke-dasharray:0 100;transition:stroke-dasharray .2s,stroke .2s}
-.rpMiniArc b{margin-top:-36px;margin-bottom:10px;font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums}
-.rpMiniArc span{font-size:11px;color:var(--muted)}
+.rpMiniArc b{margin-top:-44px;margin-bottom:14px;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.rpMiniArc span{font-size:11.5px;color:var(--muted)}
 .rpMeterRow{display:grid;gap:5px}
 .rpMeterRow .split{font-size:12px}
 .rpMeterRow .split b{font-variant-numeric:tabular-nums}
