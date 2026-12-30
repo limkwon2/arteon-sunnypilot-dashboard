@@ -5,9 +5,9 @@
 
 ---
 
-## [현재 상태 요약 · 2026-12-31 01:39 KST]
-- **HA 운영서버(Prod)**: `/config/www/sunnypilot_arteon/preview/` — 최신 배포 완료 (`20261231-parkfast2` / `dpfpark1` / `flow2` / `trace3` / `drive2` / `20261230-ai6`)
-- **HA 개발서버(Dev)**: `/config/www/arteon_card/preview/` — 최신 배포 완료 (`20261231-parkfast2` / `dpfpark1` / `flow2` / `trace3` / `drive2` / `20261230-ai6`)
+## [현재 상태 요약 · 2026-12-31 02:00 KST]
+- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — URL 전환 완료 및 최신 배포(`20261231-parkfast2` / `dpfpark1` / `flow2` / `trace3` / `drive2` / `20261230-ai6`)
+- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — 5연타 전환 대상 `/arteon-live/0` 반영 완료
 - **GitHub (`limkwon2/arteon-sunnypilot-dashboard`)**: 오늘 Codex/Antigravity 변경분 전체(`preview/`, `ha_dev/`, `ha_cards/`, `ha_component/`, `scripts/`, `DEV_LOG.md`, `CODEX_HANDOFF.md`, `AGENTS.md`) 커밋 & 푸시 완료
 - **콤마4 (`limkwon2/sunnypilot` · 브랜치 `james-speedcam`)**:
   - 최신 커밋: **`2b86897`** (`mici HUD: keep MAX speed box visible for fixed & section KR speedcams via SHM target`)
@@ -25,6 +25,15 @@
 
 - limkwon2/arteon-sunnypilot-dashboard의 master 최신본(9185b32)을 기준으로 20261231-dpfslots1을 Dev/Prod에 동기화. Dev 3D 차량 5연타 운영 전환 주소 /arteon-live/0도 공용 미러와 HA 배포본이 일치해 함께 반영.
 - 공유 파일 6개와 DEV_LOG.md만 이번 커밋에 포함. HA 라이브 파일과 SHA-256 일치 및 변경 JS 구문 검사 확인. HA 재배포나 Core 재시작은 수행하지 않음.
+
+---
+
+## 2026-12-31 02:00 KST · Antigravity 운영 대시보드 URL `/arteon-live/0` 전환
+
+- **변경 내역**:
+  - Home Assistant UI 설정 → 대시보드에서 운영 대시보드 URL을 기존 `arteon-dev-offline-test` → **`arteon-live`** (`https://homeassistant202604.duckdns.org/arteon-live/0`, 사이드바 `Arteon`, 아이콘 `mdi:car`)로 신규 생성·카드 YAML 이관 후 기존 `arteon-dev-offline-test` 대시보드 삭제(HA Core 재시작 없음).
+  - `ha_dev/preview/app.js`의 3D 차량 5연타 Dev → Prod 전환 경로를 `/arteon-dev-offline-test/0` → **`/arteon-live/0`**으로 수정 후 `node --check` 및 `deploy_dev.sh` 배포.
+  - `CODEX_HANDOFF.md`, `DEV_LOG.md`, `api_keys_registry.txt` URL 업데이트 및 GitHub(`limkwon2/arteon-sunnypilot-dashboard`) 푸시.
 
 ---
 
