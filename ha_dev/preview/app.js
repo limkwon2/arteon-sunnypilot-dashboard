@@ -3,7 +3,7 @@ import {mountHUD} from './hud.js?v=20261229-cam2'
 import {buildReplayCamLookup} from './replay-speedcam.js?v=20261230-p2v6'
 import {segmentCache,timeCursor} from './replay-cache.js'
 import {setupNav,animateFigures,revealCharts} from './motion.js?v=20261231-flow2'
-import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel,fetchDayInsights,getDayInsights} from './assist-stats.js?v=20261231-dpfpark1'
+import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel,fetchDayInsights,getDayInsights} from './assist-stats.js?v=20261231-dpfslots1'
 import {fetchConsumables,saveConsumablesConfig,renderConsumablesCard,renderConsumablesSettings} from './consumables.js?v=20261230-dev1'
 import {fetchSpeedcamCfg,saveSpeedcamCfg,renderSpeedcamPopover,overspeedModeFlags} from './speedcam.js?v=20261229-pop1'
 import {mountSpeedcamSim,openAllCamsModal} from './sim.js?v=20261230-ai5'
@@ -1273,4 +1273,4 @@ async function simTab(){
  if($('#openAllCamsBtn'))$('#openAllCamsBtn').onclick=()=>openAllCamsModal(baseLayer)
  clean=await mountSpeedcamSim($('#simRoot'),speedcamData,baseLayer,icons,fetchSpeedcamCfg)
 }
-;(function(){const car=document.getElementById('car');if(!car)return;let down=null,taps=[];car.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY}});car.addEventListener('pointerup',e=>{if(!down)return;const dist=Math.hypot(e.clientX-down.x,e.clientY-down.y);down=null;if(dist>10)return;const now=Date.now();taps=taps.filter(t=>now-t<=2000);taps.push(now);if(taps.length>=5){taps=[];try{window.top.history.pushState(null,'','/arteon-dev-offline-test/0');window.top.dispatchEvent(new Event('location-changed'));}catch(_){window.top.location.href='/arteon-dev-offline-test/0';}}});})();
+;(function(){const car=document.getElementById('car');if(!car)return;let down=null,taps=[];car.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY}});car.addEventListener('pointerup',e=>{if(!down)return;const dist=Math.hypot(e.clientX-down.x,e.clientY-down.y);down=null;if(dist>10)return;const now=Date.now();taps=taps.filter(t=>now-t<=2000);taps.push(now);if(taps.length>=5){taps=[];try{window.top.history.pushState(null,'','/arteon-live/0');window.top.dispatchEvent(new Event('location-changed'));}catch(_){window.top.location.href='/arteon-live/0';}}});})();

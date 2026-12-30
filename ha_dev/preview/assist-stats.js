@@ -92,7 +92,7 @@ export const ASSIST_CSS = `
 .dpf-pills{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .dpf-pills span{padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
 :root:not(.dark) .dpf-pills span{background:rgba(15,23,42,.04)}
-.dpf-bars{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(4px,2vw,12px);align-items:end;height:130px;margin-top:24px;padding:0 8px;border-bottom:1px solid var(--line)}
+.dpf-bars{position:relative;display:grid;grid-template-columns:repeat(var(--dpf-count,5),minmax(0,1fr));gap:clamp(4px,2vw,12px);align-items:end;height:130px;margin-top:24px;padding:0 8px;border-bottom:1px solid var(--line)}
 .dpf-avg{position:absolute;left:0;right:0;border-top:1px dashed rgba(4,174,139,.75);pointer-events:none;z-index:2}
 .dpf-avg em{position:absolute;right:4px;bottom:3px;font-style:normal;font-size:10.5px;font-weight:600;color:#04ae8b;background:none}
 .dpf-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
@@ -105,7 +105,7 @@ export const ASSIST_CSS = `
  @media(max-width:520px){.dpf-bar b{font-size:10px}.dpf-xl strong{font-size:10px}.dpf-xl small{font-size:9px}}
 .dpf-col.base .dpf-bar{height:8px!important;background:rgba(148,163,184,.35);border-radius:4px 4px 0 0}
 .dpf-col.empty .dpf-bar{height:3px!important;background:rgba(148,163,184,.18);border-radius:2px 2px 0 0}
-.dpf-xl{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(4px,2vw,12px);padding:8px 8px 0;text-align:center;font-size:11px;color:var(--muted)}
+.dpf-xl{display:grid;grid-template-columns:repeat(var(--dpf-count,5),minmax(0,1fr));gap:clamp(4px,2vw,12px);padding:8px 8px 0;text-align:center;font-size:11px;color:var(--muted)}
 .dpf-xl div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .dpf-xl strong{font-weight:600;color:var(--ink,#f3f4f4);font-size:11.5px}
 .dpf-xl small{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -292,7 +292,7 @@ export function mountAssistInteractions(root, selDate, onRerender) {
 }
 
 export function renderDpfPanel(lv) {
-  const hist = Array.isArray(lv?.dpf_history) ? lv.dpf_history.slice(0, 5).reverse() : [];
+  const hist = Array.isArray(lv?.dpf_history) ? lv.dpf_history.filter(h => h && typeof h === 'object').slice(0, 5).reverse() : [];
   const overallAvg = lv?.dpf_avg_interval_km != null ? Math.round(Number(lv.dpf_avg_interval_km)) : null;
   const distance = value => value == null || value === '' || !Number.isFinite(Number(value)) || Number(value) < 0
     ? null : Number(value);
@@ -308,14 +308,13 @@ export function renderDpfPanel(lv) {
 
   const intervals = hist.map(h => Number(h?.interval_km || 0)).filter(x => x > 0);
   const recentAvg = intervals.length ? Math.round(intervals.reduce((a, b) => a + b, 0) / intervals.length) : overallAvg;
-  const yMax = Math.max(600, ...intervals, recentAvg || 0, since ?? 0) * 1.12;
+  const shownHistory = hist.slice(-4);
+  const visibleIntervals = shownHistory.map(h => Number(h?.interval_km || 0)).filter(x => x > 0);
+  const yMax = Math.max(600, ...visibleIntervals, recentAvg || 0, since ?? 0) * 1.12;
 
   const slots = [];
-  for (let i = 0; i < 5; i++) {
-    const h = hist[i];
-    if (!h) {
-      slots.push({cls: 'empty', val: '대기', hPct: 0, date: '—', odo: ''});
-    } else if (!(Number(h.interval_km) > 0)) {
+  for (const h of shownHistory) {
+    if (!(Number(h.interval_km) > 0)) {
       slots.push({
         cls: 'base',
         val: '기준점',
@@ -344,9 +343,9 @@ export function renderDpfPanel(lv) {
   });
 
   const avgPct = recentAvg && recentAvg > 0 ? Math.min(100, Math.max(8, (recentAvg / yMax) * 100)) : null;
-  const statusSub = active ? '현재 DPF 재생 진행 중' : (hist.length ? `최근 ${hist.length}건 기록 · 최대 5회 표시` : 'DPF 재생 이력 수집 대기 중');
+  const statusSub = active ? '현재 DPF 재생 진행 중' : (hist.length ? `최근 ${shownHistory.length}건 기록` : 'DPF 재생 이력 수집 대기 중');
 
-  return `<div class="panel glass dpfCard" id="dpfCard">
+  return `<div class="panel glass dpfCard" id="dpfCard" style="--dpf-count:${slots.length}">
     <div class="dpf-head"><h3>DPF 재생 주기</h3><span class="sub">${esc(statusSub)}</span></div>
     <div class="dpf-top">
       <div><div class="big">${recentAvg != null ? nf(recentAvg) : '—'}<small>km 최근 5회 평균${overallAvg != null ? ` (전체 평균 ${nf(overallAvg)} km)` : ''}</small></div></div>

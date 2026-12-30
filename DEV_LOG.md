@@ -21,6 +21,13 @@
 
 ---
 
+## 2026-12-31 01:52 KST · Codex HA DPF 및 대시보드 전환 Git 동기화
+
+- limkwon2/arteon-sunnypilot-dashboard의 master 최신본(9185b32)을 기준으로 20261231-dpfslots1을 Dev/Prod에 동기화. Dev 3D 차량 5연타 운영 전환 주소 /arteon-live/0도 공용 미러와 HA 배포본이 일치해 함께 반영.
+- 공유 파일 6개와 DEV_LOG.md만 이번 커밋에 포함. HA 라이브 파일과 SHA-256 일치 및 변경 JS 구문 검사 확인. HA 재배포나 Core 재시작은 수행하지 않음.
+
+---
+
 ## 2026-12-31 01:39 KST · Antigravity 후처리 점검 및 GitHub 일괄 반영
 
 - **점검 결과**:
@@ -31,6 +38,14 @@
   - `node --check` 전체 통과 및 `ha_prod/preview/dev_cam_candidates.json` 잔존 로컬 파일 정리.
   - `limkwon2/arteon-sunnypilot-dashboard` 저장소에 `preview/`(Prod), `ha_dev/preview/`(Dev), `ha_cards/`, `ha_component/`, `scripts/`, `AGENTS.md`, `DEV_LOG.md`, `CODEX_HANDOFF.md` 일괄 커밋 및 푸시.
   - `AGENTS.md`에 HA 변경 시 GitHub 푸시 절차를 명시해 Codex도 이후 Git 반영을 빠뜨리지 않도록 보완.
+
+---
+
+## 2026-12-31 01:41 KST · Codex DPF 현재 주기 칸 정리
+
+- DPF 그래프의 대기/빈 이력 칸을 없애고, 최근 이력 최대 4칸 뒤에 주황색 현재 주기를 배치. 최근 완료 주기 평균 계산은 기존 최대 5개 이력을 사용.
+- 변경 파일: HA Dev·Prod 각각 assist-stats.js, app.js, index.html. WSL 정적 배포 완료, 버전 20261231-dpfslots1.
+- 검증: 이력 없음/4개/5개 및 평균 테스트, Dev 현재 주기만 표시 확인. 운영에서 기준점, 503 km, 479 km, 480 km, 현재 주기 337 km의 5칸 및 최근 평균 487 km 확인.
 
 ---
 
