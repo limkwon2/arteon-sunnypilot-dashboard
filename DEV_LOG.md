@@ -1,0 +1,217 @@
+# Arteon × SunnyPilot × Comma4 통합 개발 일지 (`DEV_LOG.md`)
+
+> Antigravity ↔ Codex 간 작업 인계 및 이력 관리를 위한 마스터 개발 일지입니다.
+> 새 작업이 끝날 때마다 **가장 위에 최신 항목을 추가**해 주세요.
+
+---
+
+## [현재 상태 요약 · 2026-12-31 01:39 KST]
+- **HA 운영서버(Prod)**: `/config/www/sunnypilot_arteon/preview/` — 최신 배포 완료 (`20261231-parkfast2` / `dpfpark1` / `flow2` / `trace3` / `drive2` / `20261230-ai6`)
+- **HA 개발서버(Dev)**: `/config/www/arteon_card/preview/` — 최신 배포 완료 (`20261231-parkfast2` / `dpfpark1` / `flow2` / `trace3` / `drive2` / `20261230-ai6`)
+- **GitHub (`limkwon2/arteon-sunnypilot-dashboard`)**: 오늘 Codex/Antigravity 변경분 전체(`preview/`, `ha_dev/`, `ha_cards/`, `ha_component/`, `scripts/`, `DEV_LOG.md`, `CODEX_HANDOFF.md`, `AGENTS.md`) 커밋 & 푸시 완료
+- **콤마4 (`limkwon2/sunnypilot` · 브랜치 `james-speedcam`)**:
+  - 최신 커밋: **`2b86897`** (`mici HUD: keep MAX speed box visible for fixed & section KR speedcams via SHM target`)
+  - 콤마4 장치에 `git pull origin james-speedcam` → `PY_COMPILE_OK` → **`sudo reboot` 실행 완료 (재부팅 반영 완료)**
+  - 실차 단속 DB: `/data/sunnypilot-collector/kr_speedcams_v2.sqlite3` (`MODE=v3`, `PAIR_CAMS=897`, SHA-256 `286e6dc4...`)
+  - 실차 업로더: `/data/sunnypilot-collector/sunnypilot_uploader.py` (수동 북마크 `±30s` / 자동 `vCruise` 급감속 `±12s` HD `fcamera` 업로드 동작 중)
+- **미완료 / 선택 후속 작업 (TODO)**:
+  1. 다음 주행 시 고정식 카메라 감속 중 `MAX` 목표 속도 표시 실주행 확인.
+  2. (선택) `ha_dev/preview/assist-stats.js`가 현재 읽기 전용으로 `/api/sunnypilot_arteon/live/assist_summary.json` 및 `day_insights.json`을 읽고 있음 — 원하면 Dev 정적 스냅샷으로 추가 분리 가능.
+  3. (선택) 분기별 공공데이터 자동 갱신 + HA 알림 파이프라인 구축.
+
+---
+
+## 2026-12-31 01:39 KST · Antigravity 후처리 점검 및 GitHub 일괄 반영
+
+- **점검 결과**:
+  - Codex가 수행한 6건(3D 뷰어/ID.4 주행, 리플레이 HUD 자동 폴백, Flow 모션 & iOS 원 그래프 SVG, DPF 현재 주기 & 최종 주차 바로가기, 최종 주차 이동 속도 개선, ID.4 실시간 주차 카메라 읽기 전용 분석) 확인.
+  - **이미 완료된 항목**: Dev·Prod 정적 파일 배포 및 브라우저/구문 검증은 모두 완료 상태였음. (HA Core 재시작이 필요한 백엔드 수정은 없음, ID.4 실시간 주차 카메라는 읽기 전용 분석 단계).
+  - **누락되었던 후처리**: 공용 작업공간(`arteon-codex-handoff`)에 `.git`이 없어 Codex 및 기존 HA 작업분(12/26 이후)이 `limkwon2/arteon-sunnypilot-dashboard`에 커밋·푸시되지 않은 상태였음.
+- **수행 내역**:
+  - `node --check` 전체 통과 및 `ha_prod/preview/dev_cam_candidates.json` 잔존 로컬 파일 정리.
+  - `limkwon2/arteon-sunnypilot-dashboard` 저장소에 `preview/`(Prod), `ha_dev/preview/`(Dev), `ha_cards/`, `ha_component/`, `scripts/`, `AGENTS.md`, `DEV_LOG.md`, `CODEX_HANDOFF.md` 일괄 커밋 및 푸시.
+  - `AGENTS.md`에 HA 변경 시 GitHub 푸시 절차를 명시해 Codex도 이후 Git 반영을 빠뜨리지 않도록 보완.
+
+---
+
+## 2026-12-31 01:09 KST · Codex ID.4 실시간 주차 카메라 연동 분석
+
+- ID.4 내 차의 360° 카메라 버튼 확인. carrot-ha e71519d17 및 helico717/openpilot 카메라 서비스 소스 대조. Comma 주차 전용 에이전트 → 별도 카메라 인증의 HA WSS 중계 → WLV1/WebCodecs/WebGL 광각·실내·360° 뷰어.
+- 운영 sunnypilot_arteon HA 등록 경로를 WSL SSH로 읽기 확인. 일반 상태, 파일 미디어, 업로드 및 터미널은 있으나 실시간 카메라 중계 경로는 없음.
+- limkwon2/sunnypilot james-speedcam 2b86897에는 camerad, H.264 stream_encoderd 및 기본 webrtcd가 있음. 두 소스의 cabin 서비스 이름이 다름(SunnyPilot livestreamCabinEncodeData, Carrot livestreamDriverEncodeData). SunnyPilot용 독립 주차 카메라 에이전트와 HA 중계/뷰어 필요. 코어·manager 변경 필요성은 기기 호환 및 종료/주행 전환 검증 후 판단.
+- 읽기 전용 분석. 카메라를 열거나 콤마 장치에 접속하지 않았으며 설정 변경, 서비스 시작, 배포 및 재시작 없음.
+
+---
+
+## 2026-12-31 01:03 KST · Codex 최종 주차 이동 속도 개선
+
+- 운영에서 오늘 기록, 날짜 목록, 최근 기록의 순차 조회와 주차 진입 전 차량 미니맵 재구축/여정 전체 범위 설정이 겹쳐 대기 발생.
+- 오늘 기록 및 날짜 목록의 짧은 캐시와 동시 요청 공유. 운영 초기화 시 오늘 기록이 없으면 가장 최근 날짜 데이터를 먼저 요청. 주차 진입에서 차량 미니맵 재구축은 차량 복귀까지 지연, 경로 좌표를 세션별 1회 계산하고 지도는 주차 위치로 바로 초기화. 주차 영상 메타데이터는 지도 렌더 뒤 요청.
+- 변경 파일: ha_dev/preview 및 ha_prod/preview의 app.js/index.html. WSL Dev·Prod 정적 배포, 최종 캐시버스터 20261231-parkfast2.
+- 검증: 캐시 재사용/만료/실패 재시도, 병렬 요청, 최신 날짜 우선, 이동 취소 테스트. Dev·Prod 모두 12/30 세션 9 최종 주차 확인. 운영 브라우저 측정은 변경 전 약 1.67초, 최종본에서 캐시 준비 후 0.13~0.17초, 새로고침 후 주차 카드 준비 상태 첫 이동 0.70초. 페이지 초기화 및 네트워크 상태에 따라 첫 이동 시간은 변동.
+
+---
+
+## 2026-12-31 00:54 KST · Codex DPF 현재 주기 및 최종 주차 바로가기
+
+- DPF 재생 주기 그래프 오른쪽에 현재 주기 주황색 막대 추가. 완료 이력 및 평균은 기존대로 유지하고 현재 거리까지 축 범위에 반영. 실측 dpf_since_regen_km 우선, 누적 주행거리와 재생 ODO가 유효할 때 차이로 보완. 운영 인사이트가 열려 있으면 실시간 수신에 맞춰 카드만 갱신.
+- 차량 주차 위치 카드의 동작을 여정 최종 주차로 연결. 한국 시간 기준 오늘 기록 우선, 비어 있으면 최신 기록일을 찾아 마지막 세션 및 최종 주차 위치 자동 선택. 뒤늦게 도착한 요청이 이후 탭 전환을 덮지 않도록 처리.
+- 변경 파일: ha_dev/preview 및 ha_prod/preview의 assist-stats.js, app.js, index.html. 캐시버스터 20261231-dpfpark1. WSL Dev·Prod 정적 파일 배포 완료. Git 커밋 및 HA Core 재시작 없음.
+- 검증: DPF 실측/0/누락/ODO 차이 및 오늘/과거/기록 없음/탭 전환 테스트. Dev와 운영 브라우저에서 오늘 주행 0건 상태로 12/30 세션 9와 최종 주차 자동 선택 확인. 운영 DPF 현재 주기 337 km 주황색 막대 및 6개 슬롯 확인. Dev는 라이브 DPF 데이터 미연결로 수신 대기 표시 확인.
+
+---
+
+## 2026-12-31 00:48 KST · Codex 원 그래프 수정 및 운영 Flow 배포
+
+- 사용자 보고: iOS 인사이트 주행 보조 도넛 원형 왜곡. 기존 conic-gradient·Flex 크기·내부 100% 높이·회전 조합에서 원형이 CSS 레이아웃에 의존. 실제 iOS WebKit의 원인 단계는 재현하지 못함.
+- 정사각형 SVG viewBox + xMidYMid meet 및 실제 원호로 교체. 중앙 텍스트는 독립 오버레이, 도넛 자체는 페이드만 적용. 그래프 비율 및 기존 카드/탭 순차 등장 유지.
+- 변경 파일: ha_dev/preview 및 ha_prod/preview의 motion.js, v4.css, app.js, index.html. 양쪽 20261231-flow2. Dev 검증 후 사용자 승인 범위에 따라 WSL deploy_prod.sh로 정적 파일 배포. Git 커밋 및 HA Core 재시작 없음.
+- 검증: Dev·Prod JS 문법과 0/100/혼합 원호 검증. Dev 320px/390px에서 링 94.075×94.075px / 122.238×122.238px 확인. 운영에서도 122.638×122.638px, 인사이트 거리 카운트업 최종 334.2 km, 세션 9의 02:10 HUD 보완 속도 11.5 km/h 재확인. 실제 iPhone/Safari 미검증.
+
+---
+
+## 2026-12-31 00:42 KST · Codex HA Dev Flow 모션 적용
+
+- ID.4 Flow 참고: 아테온 주요 탭 방향 슬라이드, 카드 70ms·여정 목록 55ms 간격 등장, 주요 수치 진입 카운트업 및 변경값 보간, 인사이트 막대·분포/도넛과 리플레이 속도 그래프 공개 효과 적용. 시스템 모션 줄이기 설정 시 효과 생략.
+- 변경 파일: ha_dev/preview/{motion.js,app.js,index.html,v4.css}. 캐시버스터 20261231-flow1. WSL HA Dev 정적 배포. Prod 배포 및 Git 커밋 없음.
+- 검증: JS 문법 검사, 모션 방향·시간차·숫자 상태·모션 줄이기 테스트 통과. HA Dev에서 12/30 인사이트 막대 9개와 거리/시간 전환, 390px 화면의 주행 거리 70.2 → 334.2 km 카운트업 확인. 리플레이 세션 9의 02:10, 11.5 km/h 데스크톱 검증.
+- 다음: Dev에서 사용자와 모션 강도·타이밍 검토 후 승인 시 Prod 반영.
+
+---
+
+## 2026-12-31 00:34 KST · Codex ID.4 Flow UI 모션 분석
+
+- 참고: helico717/carrot-ha c0852ec3b1cce904023550887697c340746b8b22의 carrot-dashboard-ko.js 및 carrot-flow-css.js. 운영 ID.4에서 data-ov=flow와 내 차 → 위치 전환 시 data-enter=next 확인.
+- 탭 방향 슬라이드, 카드·목록 순차 등장(55~70ms 간격), 주요 숫자 카운트업과 변경값 보간, 차트 왼쪽→오른쪽 공개 및 막대 성장 효과로 구성. 아테온은 motion.js에서 현재 탭 내용 전체를 한 번에 전환하고 assist-stats.js에서 일부 숫자/그래프 애니메이션을 사용.
+- 다음 UI 작업 시 아테온 탭 구조와 표시 데이터를 기준으로 해당 모션 이식 검토. 이번에는 분석 및 일지 기록만 수행.
+
+---
+
+## 2026-12-31 00:32 KST · Codex 운영 리플레이 HUD 자동 폴백 배포
+
+- 사용자 승인 후 Dev에서 검증한 리플레이 속도 자동 폴백을 HA Prod에 이식. 기존 Prod 세션·영상·HUD 경로 사용. GPS 속도 공백 시 세션의 원본 HUD 속도 자동 보완. 두 소스 모두 없으면 공백 유지.
+- 변경 파일: ha_prod/preview/app.js, index.html. 캐시버스터 20261231-trace3. WSL deploy_prod.sh로 정적 파일 2개 배포. Git 커밋 및 HA Core 재시작 없음.
+- 검증: node --check, 운영용 코드에 실측/경계 테스트 통과. 운영 12/30 세션 9의 HUD 보완 76점 및 02:10의 11.5 km/h 확인. 운영 세션 7에서도 별도 HUD 보완선 2개(47점) 생성 확인.
+
+---
+
+## 2026-12-31 00:30 KST · Codex 리플레이 HUD 자동 폴백 범위 확대
+
+- 모든 세션에서 GPS 기록의 시작 전·종료 후, 중간 5초 초과 공백 및 GPS 속도 전체 누락 시 실제 HUD 속도를 재생 시간축 기준으로 자동 적용. 필요한 영상 세그먼트 HUD만 읽고 실제 GPS가 있는 구간은 GPS 우선. 양쪽 기록이 없으면 공백 유지.
+- 세션 9의 Dev 아카이브 복사본은 기존 HUD 원본으로 검증하기 위한 것. 새 로직에는 세션 번호나 수동 속도 데이터 없음.
+- 변경 파일: ha_dev/preview/app.js, index.html (20261231-trace3). WSL로 HA Dev 배포. Prod 배포 없음.
+- 검증: node --check, 시작·종료·전 구간 GPS 누락·연속 GPS 테스트, 12/30 세션 7 GPS 공백 검출. Dev 브라우저에서 세션 9 HUD 보완 76점, 02:10의 11.5 km/h 재확인.
+
+---
+
+## 2026-12-31 00:27 KST · Codex 리플레이 세션 9 속도 그래프 보정
+
+- 12/30 세션 9 (00000054)에서 GPS route 126개 중 98.402초(1.9 km/h)~174.502초(22.7 km/h) 사이에 76.100초 공백. Prod 브라우저에서 같은 공백을 SVG polyline 하나가 직선으로 연결하는 현상 재현.
+- HUD는 영상 세그먼트별 20Hz 속도 프레임(a[1])을 별도로 사용해 해당 구간 데이터가 존재. GPS 공백의 수집·필터링 원인은 미확정.
+- Dev에서 5초 초과 GPS 공백을 분리하고, 기존 영상 시간 정렬을 적용한 HUD 실측값을 초당 한 점씩 공백에만 청록색으로 표시. 두 기록 모두 없으면 빈 구간 및 계기판 — 유지.
+- 변경 파일: ha_dev/preview/app.js, index.html (20261231-trace2). 세션 9의 HUD JSON 4개를 인증 Dev 아카이브 /config/sunnypilot_arteon_data/archive/hud/에 원본 보존 복사. WSL deploy_dev.sh 사용. Git 커밋, Prod 배포 및 HA Core 재시작 없음.
+- 검증: node --check, 9개 세션의 원래 GPS 표본·최고속 유지 확인, 세션 9 실제 HUD 자료 테스트. Dev 브라우저에서 GPS 선 75점/51점, HUD 보완선 76점, 02:10 탐색 시 11.5 km/h 확인.
+- 다음: 사용자 Dev 확인 후 승인 시 Prod의 app.js/index.html에 동일 로직 적용. Prod는 세션 9 HUD 파일을 이미 보유.
+
+---
+
+## 2026-12-31 00:17 KST · Codex 아테온 운영 3D 반영
+
+- 사용자 승인 후 HA Prod에 3D DPR 상한 2, ID.4 카메라 회전 및 주행 효과, 원판·자동 회전 버튼 제거 반영. 운영용 app.js/index.html의 기존 데이터 및 환경 분기 유지.
+- 변경 파일: ha_prod/preview/{vehicle.js,app.js,index.html,v4.css}. 라이브 운영 초기 확인 중 재로딩 뒤 프레임 공백이 보여 초기 렌더링 순서와 버퍼 유지 설정을 보완한 뒤 Dev 검증 후 Dev/Prod 모두 20261231-drive2 반영. Dev 보완 파일은 vehicle.js, app.js, index.html.
+- 검증: node --check, WSL deploy_dev.sh/deploy_prod.sh 성공. Dev 78 km/h 주행 시뮬레이션. 운영 사이드바 Arteon의 실제 경로 /arteon-dev-offline-test/0에서 /local/sunnypilot_arteon/preview/?mode=live 계열 iframe, 새 버전, 새로고침 후 주차 3D 표시 및 드래그 회전 확인. 실차 주행은 미검증.
+- 공용 작업공간의 HA 프런트엔드는 Git 작업 트리에 속하지 않아 커밋 없음. HA Core 재시작 없이 정적 파일만 배포.
+
+---
+
+## 2026-12-31 00:08 KST · Codex 아테온 Dev ID.4 주행 애니메이션
+
+- 참고: helico717/carrot-ha의 tools/vehicle3d/viewer.src.js (main 563224c13244a49003a9079083acf2c24a6f8919).
+- 주행 시 ID.4의 후방 사선 13° 카메라 시점과 전환 감쇠 적용. 아테온 GLB의 -Z 방향에 맞춰 시점·차선 이동·바퀴 방향 조정.
+- 기존 도로판과 연속 발광선을 점선으로 교체. 수동 회색, openpilot 초록색 및 주행 시작·정차 시 페이드. 속도 보간, 바퀴 회전과 미세 차체 롤 적용.
+- 변경 파일: ha_dev/preview/vehicle.js, app.js, index.html. 캐시버스터 20261231-drive1. WSL deploy_dev.sh로 HA Dev 정적 파일 배포. Git 커밋 및 Prod 배포 없음.
+- 검증: node --check 2개 통과. HA Dev 78 km/h 시뮬레이션에서 후방 카메라·회색 점선·OP ON 초록 점선·주차 복귀 확인. 390×844 브라우저 뷰포트에서 주행 화면 확인. 실차 주행은 미검증.
+- 다음: 사용자 Dev 검토 및 승인 후 Prod 적용.
+
+---
+
+## 2026-12-31 00:01 KST · Codex 아테온 Dev 차량 3D 개선
+
+- 참고: HA 사이드바 ID.4 (/i-d4/0)의 내 차 화면, https://github.com/helico717/carrot-ha (main 563224c13244a49003a9079083acf2c24a6f8919), tools/vehicle3d/viewer.src.js.
+- 원인·수정: 아테온 DPR 상한 1.35 → 2, 기존 차체 즉시 회전을 ID.4와 같은 카메라 목표 추종 감쇠(4.2/s, 수평 .006·수직 .005 rad/px)로 변경. 드래그·핀치·휠·더블클릭 초기화 지원. 원판 및 자동 회전 버튼 제거. 기존 아테온 GLB(27,374,700 bytes), 조명·도어·주행 연출 사용.
+- 변경 파일: ha_dev/preview/vehicle.js, app.js, index.html, v4.css. 캐시버스터 20261230-orbit1. HA Dev 정적 파일만 WSL deploy_dev.sh로 반영. Git 커밋 및 Prod 배포 없음.
+- 검증: node --check 2개 통과. HA Dev 데스크톱에서 3D 로딩·마우스 드래그 및 원판/버튼 제거 확인. 390×844 브라우저 뷰포트에서 차량 배치와 초기화 확인. 실제 고DPR 모바일·터치 핀치는 미검증.
+- 다음: 사용자 Dev 검토 후 승인 시 Prod 프런트엔드의 대응 파일에 반영.
+
+---
+
+## 2026-12-30 23:49 KST · Codex 공용 작업공간 인수인계 확인
+
+- 확인 문서: AGENTS.md, DEV_LOG.md, CODEX_HANDOFF.md, CODEX_START_PROMPT.txt, UNMAPPED_CAM_PLAN.md.
+- 문서 기준: 콤마4 james-speedcam의 2b86897은 장치 git pull 및 py_compile 완료, 재부팅 후 MAX HUD 실주행 검증 대기. HA Dev/Prod의 로드뷰·단속지도 관련 모듈은 ?v=20261230-ai6 배포 기록 확인.
+- 최신 작업일지는 HD 클립을 수동 북마크 ±30초, 자동 급감속 ±12초로 기록함. 이전 설계서의 10초 표기 및 인수인계서 4.1의 동일 파일 목록은 최신 작업일지와 차이가 있어 관련 변경 전 실제 파일 확인 필요. Dev assist-stats.js의 Prod 통계 읽기 참조는 일지에 남아 있음.
+- 변경 파일: DEV_LOG.md. 문서 검토만 수행. 장치/HA 접속, Git 반영, 배포, 재부팅 및 실주행 검증은 수행하지 않음.
+- 후속 작업 시 Git 커밋과 장치 적용 여부, HA Dev/Prod 변경·배포, 콤마4 SSH 직접 작업, 검증 결과 및 남은 작업을 작업별로 기록.
+
+---
+
+## 2026-12-30 (오후~밤) · Antigravity 작업 일지
+
+### 6. 콤마4 고정식/구간식 카메라 `MAX` 목표 속도 HUD 표시 수정 및 콤마4 반영 (23:05~23:44)
+- **원인 분석**:
+  - `openpilot/selfdrive/ui/mici/onroad/hud_renderer.py`의 `_draw_set_speed()`가 `longitudinalPlanSP.longitudinalPlanSource == speedLimitAssist`이고 `vTarget < set_speed - 0.5 m/s`일 때만 `MAX` 박스에 카메라 목표 속도를 표시하고 있었음.
+  - 이로 인해 **고정식 카메라** 감속 중 `sccVision`(커브)/`sccMap`/가속 오버라이드/확인 대기 상태가 끼어들면 `MAX` 목표 속도가 화면에서 숨겨졌음.
+- **수정 내용**:
+  - `hud_renderer.py`에 `_read_kr_cam_target_ms()` 추가: `/dev/shm/kr_speedcam_target.json`을 0.2초 주기로 직접 읽어 `ts < 3.0s`이고 `0 < target_ms < set_speed * KPH_TO_MS - 0.2`이면 주행 소스와 무관하게 고정식·신호·스쿨존·구간단속 모두 `MAX` 목표 속도를 유지 표시(카메라 통과 후 SHM 파일 해제 시 자동 소멸, HA `show_hud_target` 설정 준수).
+- **배포/검증**:
+  - 로컬 WSL `python3 -m py_compile` 통과 → GitHub `limkwon2/sunnypilot` `james-speedcam` 푸시 (`2b86897`).
+  - HA 내부 콤마4 원격 터미널에서 `git pull origin james-speedcam` (`Fast-forward 25f5f5d..2b86897`) 및 `PY_COMPILE_OK` 확인 완료. (재부팅 후 UI 반영)
+
+### 5. 영상 리플레이 모달에 로드뷰 & 네이버 지도 원큐 버튼 추가 (23:03~23:06)
+- **수정 파일**: `ha_dev/preview/unmapped_cam.js`, `ha_prod/preview/unmapped_cam.js`, `ha_dev/preview/app.js`, `ha_dev/preview/sim.js`, `ha_prod/preview/app.js` (`?v=20261230-ai6`)
+- **구현 내용**:
+  - 네이버 지도 웹은 좌표만으로 거리뷰를 바로 여는 공식 URL 파라미터를 지원하지 않아 **두 버튼을 병렬 배치**:
+    1. `🛣 로드뷰 바로가기 (카카오)`: `https://map.kakao.com/link/roadview/{lat},{lon}` (원클릭 360° 로드뷰)
+    2. `🗺 네이버 지도 열기`: `https://map.naver.com/p/search/{lat},{lon}?c=17.00,0,0,0,dh`
+  - AI 후보 검토 모달에서는 영상 재생/일시정지/스크럽 시 현재 프레임 GPS에 맞춰 두 링크가 실시간 갱신되며, 커스텀 카메라 모달 및 전국 단속지도 마커 팝업에도 추가.
+- **배포/검증**: `node --check` 통과, HA Dev & Prod 배포 완료.
+
+### 4. 운영서버(Prod) 전국 단속지도 적용 & Dev ↔ Prod 데이터/DB 전수 격리 (22:45~22:57)
+- **Prod 전국 과속 단속카메라 지도**:
+  - Prod `여정` 탭 버튼을 `🗺 단속지도`로 변경하고, Dev와 동일하게 **전국 34,523건 + 노란 도로 추종 구간단속선 608개(`kr_section_paths.json`) + `📍 AI 후보` + `⭐ 내 커스텀` + `⬇ 커스텀 JSON`** 전체 표시 (`unmapped_cam.js` `openCustomCamsModal` 업그레이드).
+- **Dev ↔ Prod 전수조사 및 격리 내역**:
+  - `unmapped_cam.js`: `IS_DEV` 기반 분리 — Dev(`sp_custom_cams_dev_v1`, `sp_dismissed_cands_dev_v1`, `./dev_cam_candidates.json`) vs Prod(`sp_custom_cams_prod_v1`, `sp_dismissed_cands_prod_v1`, `./prod_cam_candidates.json`). Prod에 잘못 올라갔던 `dev_cam_candidates.json` 삭제.
+  - `ha_dev/preview/consumables.js`: 운영 `/api/sunnypilot_arteon/consumables` GET/POST 경로 제거 및 `sp_consumables_cfg_dev_v1` 로컬 전용 키로 분리.
+  - `ha_dev/preview/app.js`: 12/30 테스트 데이터가 운영 API를 호출하지 않도록 Dev 전용 정적 스냅샷 `dev_trips_2026-12-30.json` (9세션, 1.2 MB) 연결.
+  - `replay-speedcam.js` (Dev & Prod): `CAMS_P2_URL`을 `./kr_speedcams_sim_p2.json?v=20261230-p2v6`로 통일·격리 배포.
+  - `speedcam.js`: 기존 `env=dev` / `env=prod` 및 `sp_speedcam_cfg_dev_v1` / `sp_speedcam_cfg_v1` 격리 유지 확인.
+  - 참고: `assist-stats.js`는 쓰기 없이 읽기 전용으로 운영 `assist_summary.json` / `day_insights.json` 참조 중.
+
+### 3. VW MQB(아테온) vs MEB(ID.4) 옆차선 레이더 정보 조사 (22:30)
+- `opendbc_repo/opendbc/car/volkswagen/radar_interface.py` 및 `values.py` 확인 결과, 옆차선 차량 거리·속도를 6트랙(`Same/Left/Right ×2`)으로 제공하는 `MEB_Distance_01`은 **MEB 플랫폼 전용(`Bus.radar`)**임.
+- 아테온(MQB)은 `radarUnavailable = True`이며 비전 기반 `leadOne`/`leadTwo` + 불리언 `leftBlindspot`/`rightBlindspot`만 로깅됨을 검증.
+
+### 2. 미등록 카메라 AI 자동 판독 파이프라인 & 콤마4 HD `fcamera` 업로더 구축 (21:10~22:25)
+- **API 키 발급 및 레지스트리**: Google AI Studio 무료 등급(`gemini-3.1-flash-lite`) API 키 발급(`arteon-speedcam-vision`, 프로젝트 `carbide-server-445111-g1`) 및 모든 프로젝트 API 키를 `C:\Users\james\Documents\API_Keys\api_keys_registry.txt`에 통합 저장.
+- **AI 판독 & 백필**: 12/30 북마크/급감속 클립 6건 분석 → 실제 카메라 5건(50/100/100/100 + 무북마크 자동감지 80 km/h) 검출, 오탐 1건(BM #5) 정확히 제외.
+- **콤마4 업로더 개조 (`/data/sunnypilot-collector/sunnypilot_uploader.py`)**:
+  - 수동 북마크 `±30s`(60초), 자동 `vCruise` 급감속 `±12s`(24초) 구간 인접 세그먼트 `ffmpeg concat` → 고화질 `_hd.mp4` 업로드 (일일 15건 쿼터, `nice -n 19`).
+  - HA 수신기 `/share/CarrotJournalBackup/sunnypilot_arteon/sunnypilot_receiver.py` (포트 8100)에 `fcamera_hd.mp4` → `_hd.mp4` 저장 활성화(HA Core 재시작 없음).
+- **리플레이 검토 모달 (`unmapped_cam.js`)**: 최상단 모달(`z-index: 20000`), HD/qcam 전환, 통과 속도 배지, 영상 일시정지/스크럽 시 `track_pts` 1Hz GPS 보간 핀 실시간 이동, 전체화면 모드(`⛶ 전체화면` / `✕ 전체화면 나가기`), 수용/불수용 저장 구현 및 Dev 브라우저 QA 통과.
+
+### 1. 12/30 실주행 북마크 6건 정밀 분석 & 전국 v3 단속 DB 패치 (20:40~21:05)
+- 12/30 주행 세션 `00000051`·`00000052`의 `userBookmark` 6건 전수 분석(`C:\Users\james\.gemini\antigravity\scratch\kr-speedcam-patch\patch_db.py`):
+  - **BM #4, #5, #6**: DB 빌더의 구간단속 m↔km 단위 오류(`len > 50` 82건), 시·종점 역전(`sec=1→2` 17건, `2→1` 3건), 시점 누락(`0→1` 73건), 종점 누락(`0→2` 73건) 수정 및 **구간 페어 +264쌍 추가(226 → 490쌍)**.
+  - **BM #1, #2, #3**: 2026-11-23 공공DB 미등재 신규 카메라 확인.
+- 패치된 `kr_speedcams_sim_p2.json` HA Dev/Prod 배포 및 콤마4 `/data/sunnypilot-collector/kr_speedcams_v2.sqlite3` 업데이트 완료 (`SHA-256: 286e6dc4...`, `MODE=v3`, `PAIR_CAMS=897`).
+
+---
+
+## 2026-12-26 ~ 2026-12-30 (오전/초저녁) · 이전 누적 완료 내역 요약
+- 상세 명세는 `CODEX_HANDOFF.md` 3절 참고:
+  - 차계부 & 주유 자동화 (`refuel_auto.py`, 결제금액/최근접 주유소 단가 계산, 전국 주유소 검색)
+  - 한국 과속단속 v3 (OSM 사전 맵매칭) + v1 자동 폴백 (`kr_speedcam.py`)
+  - 리플레이 HUD 오버레이 & 단일 마스터 클럭 (`alignClock`)
+  - 5탭 UI 개편, ID.4 스타일 단속설정 팝오버, 3D 차량 5연타 Dev↔Prod 전환, 창문 20% 썬팅, 모바일 두 손가락 지도 & HA 앱 안전영역 보정
+  - Dev 전용 3-Way 시뮬레이터 + 608개 도로 추종 노란 구간단속선
+  - *(확정 보류)* 테슬라 FSD 3D 주행 UI는 미적용 확정 (`arteon-driving-ui-concepts`, `arteon-fsd-replay-proto` 보관만 유지)

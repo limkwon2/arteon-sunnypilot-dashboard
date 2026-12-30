@@ -92,16 +92,20 @@ export const ASSIST_CSS = `
 .dpf-pills{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .dpf-pills span{padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
 :root:not(.dark) .dpf-pills span{background:rgba(15,23,42,.04)}
-.dpf-bars{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:end;height:130px;margin-top:24px;padding:0 8px;border-bottom:1px solid var(--line)}
+.dpf-bars{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(4px,2vw,12px);align-items:end;height:130px;margin-top:24px;padding:0 8px;border-bottom:1px solid var(--line)}
 .dpf-avg{position:absolute;left:0;right:0;border-top:1px dashed rgba(4,174,139,.75);pointer-events:none;z-index:2}
 .dpf-avg em{position:absolute;right:4px;bottom:3px;font-style:normal;font-size:10.5px;font-weight:600;color:#04ae8b;background:none}
 .dpf-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
 .dpf-bar{position:relative;width:100%;max-width:44px;border-radius:6px 6px 0 0;background:linear-gradient(180deg,#04ae8b,rgba(4,174,139,.45));transition:height .55s cubic-bezier(.22,.8,.3,1)}
 .dpf-bar b{position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);font-size:12px;font-weight:700;color:var(--ink,#f3f4f4);font-variant-numeric:tabular-nums;white-space:nowrap}
 .dpf-col.base .dpf-bar b,.dpf-col.empty .dpf-bar b{font-size:11px;font-weight:500;color:var(--muted)}
+.dpf-col.current .dpf-bar{background:linear-gradient(180deg,#f59e0b,rgba(245,158,11,.40))}
+ .dpf-col.current .dpf-bar b,.dpf-xl .current strong{color:#fbbf24}
+ :root:not(.dark) .dpf-col.current .dpf-bar b,:root:not(.dark) .dpf-xl .current strong{color:#92400e}
+ @media(max-width:520px){.dpf-bar b{font-size:10px}.dpf-xl strong{font-size:10px}.dpf-xl small{font-size:9px}}
 .dpf-col.base .dpf-bar{height:8px!important;background:rgba(148,163,184,.35);border-radius:4px 4px 0 0}
 .dpf-col.empty .dpf-bar{height:3px!important;background:rgba(148,163,184,.18);border-radius:2px 2px 0 0}
-.dpf-xl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;padding:8px 8px 0;text-align:center;font-size:11px;color:var(--muted)}
+.dpf-xl{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(4px,2vw,12px);padding:8px 8px 0;text-align:center;font-size:11px;color:var(--muted)}
 .dpf-xl div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .dpf-xl strong{font-weight:600;color:var(--ink,#f3f4f4);font-size:11.5px}
 .dpf-xl small{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -290,14 +294,21 @@ export function mountAssistInteractions(root, selDate, onRerender) {
 export function renderDpfPanel(lv) {
   const hist = Array.isArray(lv?.dpf_history) ? lv.dpf_history.slice(0, 5).reverse() : [];
   const overallAvg = lv?.dpf_avg_interval_km != null ? Math.round(Number(lv.dpf_avg_interval_km)) : null;
-  const since = lv?.dpf_since_regen_km != null ? Math.round(Number(lv.dpf_since_regen_km)) : null;
+  const distance = value => value == null || value === '' || !Number.isFinite(Number(value)) || Number(value) < 0
+    ? null : Number(value);
+  const reportedSince = distance(lv?.dpf_since_regen_km);
+  const odo = distance(lv?.odometer_km);
+  const regenOdo = distance(lv?.dpf_last_regen_odo_km);
+  const odoDelta = odo != null && regenOdo != null && odo >= regenOdo ? odo - regenOdo : null;
+  const current = reportedSince ?? odoDelta;
+  const since = current == null ? null : Math.round(current);
   const rem = lv?.dpf_remaining_km != null ? Math.round(Number(lv.dpf_remaining_km)) : null;
   const lastOdo = lv?.dpf_last_regen_odo_km != null ? Math.round(Number(lv.dpf_last_regen_odo_km)) : null;
   const active = !!lv?.dpf_regen_active;
 
   const intervals = hist.map(h => Number(h?.interval_km || 0)).filter(x => x > 0);
   const recentAvg = intervals.length ? Math.round(intervals.reduce((a, b) => a + b, 0) / intervals.length) : overallAvg;
-  const yMax = Math.max(600, ...(intervals.length ? intervals : [500]), recentAvg || 0) * 1.12;
+  const yMax = Math.max(600, ...intervals, recentAvg || 0, since ?? 0) * 1.12;
 
   const slots = [];
   for (let i = 0; i < 5; i++) {
@@ -324,6 +335,14 @@ export function renderDpfPanel(lv) {
     }
   }
 
+  slots.push({
+    cls: since == null ? 'empty current' : 'current',
+    val: since == null ? '—' : nf(since) + ' km',
+    hPct: since == null ? 0 : Math.max(3, since / yMax * 100),
+    date: '현재 주기',
+    odo: active ? '재생 중' : since == null ? '수신 대기' : '재생 후',
+  });
+
   const avgPct = recentAvg && recentAvg > 0 ? Math.min(100, Math.max(8, (recentAvg / yMax) * 100)) : null;
   const statusSub = active ? '현재 DPF 재생 진행 중' : (hist.length ? `최근 ${hist.length}건 기록 · 최대 5회 표시` : 'DPF 재생 이력 수집 대기 중');
 
@@ -341,6 +360,6 @@ export function renderDpfPanel(lv) {
       ${avgPct != null ? `<div class="dpf-avg" style="bottom:${avgPct.toFixed(1)}%"><em>최근 평균 ${nf(recentAvg)} km</em></div>` : ''}
       ${slots.map(s => `<div class="dpf-col ${s.cls}"><div class="dpf-bar" style="height:${s.hPct.toFixed(1)}%"><b>${esc(s.val)}</b></div></div>`).join('')}
     </div>
-    <div class="dpf-xl">${slots.map(s => `<div><strong>${esc(s.date)}</strong><small>${esc(s.odo)}</small></div>`).join('')}</div>
+    <div class="dpf-xl">${slots.map(s => `<div class="${s.cls}"><strong>${esc(s.date)}</strong><small>${esc(s.odo)}</small></div>`).join('')}</div>
   </div>`;
 }

@@ -58,6 +58,36 @@ test_auto_refuel:
     dry_run:
       name: Dry Run
       description: true일 경우 실제 차계부에 저장하지 않고 검증만 수행합니다.
+      default: false
+      selector:
+        boolean: {}
+
+check_consumables_alert:
+  name: Check Consumables Alert
+  description: 소모품 교체 주기 도달(기본 95% 이상) 항목을 확인하여 HA 및 휴대폰 알림을 발송합니다.
+  fields:
+    threshold_pct:
+      name: Threshold (%)
+      description: 알림 기준 사용률(%)
+      default: 95
+      selector:
+        number:
+          min: 50
+          max: 150
+    cooldown_days:
+      name: Cooldown (days)
+      description: 동일 항목 재알림 간격(일)
+      default: 7
+      selector:
+        number:
+          min: 0
+          max: 90
+    force:
+      name: Force
+      description: 중복 방지(쿨다운) 무시 여부
+      default: false
+      selector:
+        boolean: {}
       default: true
       selector:
         boolean: {}

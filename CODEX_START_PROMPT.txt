@@ -1,0 +1,21 @@
+아래 프로젝트 작업공간의 규칙, 개발 일지, 인수인계서를 먼저 읽고 전체 맥락을 파악한 뒤, 이어서 작업을 진행해 줘. (Antigravity ↔ Codex 간 이어하기 공용)
+
+- 기준 작업공간: C:\Users\james\.gemini\antigravity\scratch\arteon-codex-handoff
+- 필독 파일 순서:
+  1. AGENTS.md (작업 규칙 및 일지 기록 의무)
+  2. DEV_LOG.md (최신 개발 일지 & 현재 상태/미완료 TODO)
+  3. CODEX_HANDOFF.md (전체 아키텍처, API, 파일맵, 배포 방법)
+- 주요 폴더:
+  - ha_dev/preview/ : 라이브 HA 개발서버(/config/www/arteon_card/preview/) 최신 미러
+  - ha_prod/preview/ : 라이브 HA 운영서버(/config/www/sunnypilot_arteon/preview/) 최신 미러
+  - ha_backend/ : HA 커스텀 컴포넌트 및 텔레메트리 수신기(포트 8100)
+  - scripts/ : pull_from_ha.sh, deploy_dev.sh, deploy_prod.sh, diff_dev_vs_prod.sh
+
+[핵심 주의사항]
+1. 작업이 끝날 때마다 반드시 DEV_LOG.md 최상단에 변경 파일, 커밋 해시, 배포 상태를 업데이트할 것.
+2. Home Assistant Core는 절대 무단 재시작하지 말 것 (프런트엔드 정적 파일 배포만 수행).
+3. 모든 UI/JS 수정은 ha_dev 먼저 배포/검증 후 내 컨펌을 받아 ha_prod에 반영하고, ?v= 캐시버스터를 갱신하며, Dev/Prod 데이터 격리를 유지할 것.
+4. HA SSH 접속은 Windows ssh 대신 WSL bash(scripts/*.sh)를 사용할 것.
+5. 테슬라 FSD 3D 주행 UI는 안 하기로 최종 결정했으므로 진행하지 말 것.
+
+DEV_LOG.md와 CODEX_HANDOFF.md를 읽고 현재 상태와 다음 TODO를 짧게 요약해 주면, 바로 다음 지시를 전달할게.

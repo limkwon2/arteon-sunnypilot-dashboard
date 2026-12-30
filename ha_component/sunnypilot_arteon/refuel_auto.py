@@ -164,11 +164,12 @@ def parse_payment_notification(raw_text: str) -> dict[str, Any] | None:
     if "취소" in txt:
         return None
 
-    m_amt = re.search(r"([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,7})\s*원", txt)
+    m_amt = re.search(r"(?:₩\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,7})|([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,7})\s*원)", txt)
     if not m_amt:
         return None
     try:
-        amount = int(m_amt.group(1).replace(",", ""))
+        amt_str = m_amt.group(1) or m_amt.group(2)
+        amount = int(amt_str.replace(",", ""))
     except ValueError:
         return None
     low = txt.lower()
@@ -225,6 +226,8 @@ class AutoRefuelManager:
         self.baseline_ts: float = 0.0
         self.last_state_mtime: float = 0.0
         self.last_stationary_ts: float = 0.0
+        self.last_stationary_lat: float | None = None
+        self.last_stationary_lon: float | None = None
         self.recorded_keys: dict[str, str] = {}
 
     def _load_persisted_sync(self) -> None:
@@ -357,7 +360,7 @@ class AutoRefuelManager:
             param_name: key,
             "x": kx,
             "y": ky,
-            "radius": 1000,
+            "radius": 2500,
             "sort": 2,
             "prodcd": "D047",
             "out": "json",
@@ -385,7 +388,7 @@ class AutoRefuelManager:
                 price = float(o.get("PRICE") or 0)
             except (TypeError, ValueError):
                 continue
-            if dist > 600 or price <= 0:
+            if dist > 1500 or price <= 0:
                 continue
             name = str(o.get("OS_NM") or "").strip()
             brand = str(o.get("POLL_DIV_CD") or "").strip()
@@ -401,7 +404,7 @@ class AutoRefuelManager:
             return None
         candidates.sort(key=lambda item: item[0])
         _, dist, price, chosen = candidates[0]
-        if dist > 300 and not hint_low:
+        if dist > 1000 and not hint_low:
             return None
 
         slat, slon = lat, lon
@@ -453,8 +456,7 @@ class AutoRefuelManager:
             fuel_before = self.pending_refuel.get("fuel_before")
             fuel_after = self.pending_refuel.get("fuel_after")
             unit_price = station["unit_price_krw"] if station else None
-            fuel_delta = max(0.0, float(fuel_after or 0.0) - float(fuel_before or 0.0))
-            liters = round(fuel_delta / 100.0 * 66.0, 2) if fuel_delta > 0 else None
+            liters = None
             dedup_key = f"partial:{date_str}:{round(float(odo or 0))}:{round(float(fuel_after or 0))}"
             if dedup_key in self.recorded_keys:
                 self.pending_refuel = None
@@ -475,9 +477,7 @@ class AutoRefuelManager:
             }
             if isinstance(odo, (int, float)) and odo > 0:
                 payload["odometer_km"] = round(float(odo))
-            if liters is not None:
-                payload["fuel_liters"] = liters
-                payload["fuel_quantity_source"] = "estimated"
+
             if station:
                 payload["unit_price_krw"] = unit_price
                 payload["unit_price_source"] = "opinet"
@@ -672,24 +672,28 @@ class AutoRefuelManager:
         if new_state is None:
             return
         attrs = new_state.attributes or {}
+        title = str(attrs.get("android.title.big") or attrs.get("android.title") or "").strip()
+        if title in ("unknown", "unavailable", "null"):
+            title = ""
         candidates = [
             str(attrs.get("android.bigText") or ""),
             str(attrs.get("android.text") or ""),
             str(new_state.state or ""),
         ]
-        chosen_text = ""
+        body_text = ""
         for c in candidates:
             c_clean = c.strip()
-            if not c_clean or c_clean in ("unknown", "unavailable"):
+            if not c_clean or c_clean in ("unknown", "unavailable", "null"):
                 continue
             if re.fullmatch(r"[a-z]+(\.[a-z0-9_]+)+", c_clean):
                 continue
-            if len(c_clean) > len(chosen_text):
-                chosen_text = c_clean
+            if len(c_clean) > len(body_text):
+                body_text = c_clean
+        chosen_text = f"{title} {body_text}".strip() if (title and title not in body_text) else (body_text or title)
         if not chosen_text:
             return
 
-        parsed = parse_payment_notification(chosen_text)
+        parsed = parse_payment_notification(chosen_text) or (parse_payment_notification(body_text) if body_text else None)
         if not parsed:
             return
 
@@ -729,6 +733,9 @@ class AutoRefuelManager:
             now_ts = time.time()
             if not is_moving:
                 self.last_stationary_ts = now_ts
+                if snap.get("lat") is not None and snap.get("lon") is not None:
+                    self.last_stationary_lat = snap.get("lat")
+                    self.last_stationary_lon = snap.get("lon")
             if self.baseline_fuel_pct is None or float(self.baseline_fuel_pct) < 1.0:
                 self.baseline_fuel_pct = fuel_f
                 self.baseline_ts = now_ts
@@ -744,8 +751,8 @@ class AutoRefuelManager:
                     "fuel_before": self.baseline_fuel_pct,
                     "fuel_after": fuel_f,
                     "odometer_km": snap.get("odometer_km"),
-                    "lat": snap.get("lat"),
-                    "lon": snap.get("lon"),
+                    "lat": self.last_stationary_lat if (self.last_stationary_lat is not None and recently_stationary) else snap.get("lat"),
+                    "lon": self.last_stationary_lon if (self.last_stationary_lon is not None and recently_stationary) else snap.get("lon"),
                 }
                 self.baseline_fuel_pct = fuel_f
                 self.baseline_ts = now_ts

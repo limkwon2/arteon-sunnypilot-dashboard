@@ -292,7 +292,7 @@ function wheel(color){
  }
  return wheelCache.get(color)
 }
-function render(g,a,e,t,state,half,icbm,ratio){
+function render(g,a,e,t,state,half,icbm,ratio,camInfo=null){
  const lateral=e.mads?.available?e.mads.enabled&&e.mads.state!=='paused':['engaged','lat_only'].includes(state)
  const font=(size,w)=>g.font=w+' '+size+'px HudInter, P, sans-serif'
  function label(s,x,y,size,w=700,color='#fff'){
@@ -308,14 +308,33 @@ function render(g,a,e,t,state,half,icbm,ratio){
  g.scale(1,ratio)
  const shade=g.createLinearGradient(0,30,0,330)
  shade.addColorStop(0,'#00000072');shade.addColorStop(1,'#00000000');g.fillStyle=shade;g.fillRect(30,30,2100,300)
- const set=e.vCruiseCluster??e.vCruise,valid=set>0&&set<255
- if(set!==-1){
+ const baseSet=e.vCruiseCluster??e.vCruise,valid=baseSet>0&&baseSet<255
+ const camTarget=camInfo&&camInfo.limitKph>0?camInfo.limitKph:null
+ const camOverride=valid&&camTarget!=null&&camTarget<baseSet
+ const dispSet=camOverride?camTarget:baseSet
+ const slaActive=!!(e.sla||camOverride)
+ if(baseSet!==-1){
  box(76,75,200,204,35,'#000000a6');box(73,72,206,210,38,'#ffffff4b',true)
- const maxColor=!valid?'#a6a6a6':e.sla?(e.longOverride?'#919b95':'#80d8a6'):state==='engaged'?'#80d8a6':['disengaged','override'].includes(state)?'#919b95':'#a6a6a6'
+ const maxColor=!valid?'#a6a6a6':slaActive?(e.longOverride?'#919b95':'#80d8a6'):state==='engaged'?'#80d8a6':['disengaged','override'].includes(state)?'#919b95':'#a6a6a6'
  label(icbm?Math.round(e.pcmKph):'MAX',176,127,icbm?60:40,600,maxColor)
- label(valid?Math.round(set):'–',176,208,90,700,!valid?'#727272':e.sla?(e.longOverride?'#919b95':'#00ff00'):'#fff')
+ label(valid?Math.round(dispSet):'–',176,208,90,700,!valid?'#727272':slaActive?(e.longOverride?'#919b95':'#00ff00'):'#fff')
  }
- const speed=e.clusterKph??a[1]
+ if(camInfo&&camInfo.rawLimitKph>0){
+  const cx=398,cy=177,r=88
+  g.save()
+  g.shadowColor='rgba(0,0,0,0.45)';g.shadowBlur=16;g.shadowOffsetY=4
+  g.beginPath();g.arc(cx,cy,r,0,Math.PI*2);g.fillStyle='#ffffff';g.fill()
+  g.shadowColor='transparent'
+  g.lineWidth=20;g.strokeStyle='#e11d48';g.stroke()
+  if(camInfo.isSection){
+   label('구간',cx,cy-38,32,800,'#dc2626')
+   label(Math.round(camInfo.rawLimitKph),cx,cy+18,74,800,'#111827')
+  }else{
+   label(Math.round(camInfo.rawLimitKph),cx,cy+4,84,800,'#111827')
+  }
+  g.restore()
+ }
+ const speed=a[1]??e.clusterKph
  const leadDist=a[10],leadRel=a[11]
  if(leadDist!=null&&leadDist>0){
   const leadColor=leadDist<20?'#ff8080':leadDist<40?'#ffca66':'#80d8a6'
@@ -408,7 +427,7 @@ function render(g,a,e,t,state,half,icbm,ratio){
  g.restore()
  g.beginPath();g.rect(0,0,2160,1080);g.roundRect(30,30,2100,1020,61.2);g.fillStyle=borders[state];g.fill('evenodd')
 }
-export function drawSunnyPilotHud(canvas,rows,tSec,enabled=true,cluster=null,knownIndex=null){
+export function drawSunnyPilotHud(canvas,rows,tSec,enabled=true,cluster=null,knownIndex=null,camInfo=null){
  if(!canvas)return
  const g=canvas.getContext('2d')
  if(!g)return
@@ -434,7 +453,7 @@ export function drawSunnyPilotHud(canvas,rows,tSec,enabled=true,cluster=null,kno
  }
  if(!loaded){
  const id={};awaiting.set(canvas,id)
- ready.then(()=>{if(awaiting.get(canvas)===id&&canvas.isConnected)drawSunnyPilotHud(canvas,rows,tSec,enabled,cluster)})
+ ready.then(()=>{if(awaiting.get(canvas)===id&&canvas.isConnected)drawSunnyPilotHud(canvas,rows,tSec,enabled,cluster,knownIndex,camInfo)})
  }
  const e=a[17]??(cluster?{vCruiseCluster:cluster[2],leftBlindspot:cluster[4],rightBlindspot:cluster[5],clusterKph:cluster[1]}:{})
  const state=stateOf(a,e)
@@ -449,7 +468,7 @@ export function drawSunnyPilotHud(canvas,rows,tSec,enabled=true,cluster=null,kno
  g.save()
  // Keep circles round on 526x330 qcamera. The road uses the entire raw image.
  g.scale(canvas.width/2160,canvas.height/1080)
- render(g,a,e,tSec,state,prev.width,prev.until>tSec&&!!e.enabled,canvas.width/(2*canvas.height))
+ render(g,a,e,tSec,state,prev.width,prev.until>tSec&&!!e.enabled,canvas.width/(2*canvas.height),camInfo)
  g.restore()
  canvas.dataset.sample=String(a[0]);canvas.dataset.status=state
 }

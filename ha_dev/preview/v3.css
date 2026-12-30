@@ -1,0 +1,31 @@
+#summary video.art{transform:none}
+#summary #miniMap{z-index:0;mask-image:linear-gradient(90deg,transparent,#000 42%);cursor:pointer}
+#summary #miniMap svg{width:unset;height:unset}
+#summary #miniMap .leaflet-overlay-pane svg{width:120%;height:120%}
+#summary button>span:not(.play){position:relative;z-index:1}
+#miniMap .leaflet-control-attribution{font-size:10px;padding:2px 6px}
+#miniMap .leaflet-control-attribution a{display:inline;font-size:inherit;padding:0;background:transparent;border:none}
+.baseLayer{filter:saturate(.63) contrast(.92) brightness(1.04)}
+.dark .baseLayer{filter:invert(.92) hue-rotate(177deg) saturate(.58) brightness(.88)}
+.map:before{content:'';position:absolute;inset:0;z-index:410;pointer-events:none;box-shadow:inset 0 0 34px 3px var(--wash);border-radius:inherit}
+.map.noTiles:after{content:'배경 지도 연결 대기';position:absolute;top:10px;right:10px;z-index:499;padding:7px 12px;border-radius:20px;background:var(--wash);font-size:12px}
+#viewport{position:relative;display:grid;place-items:center;isolation:isolate;overflow:hidden;border-radius:18px;background:#080d16;min-width:0}
+#viewport #film{object-fit:contain;border-radius:0;cursor:pointer;width:100%;height:100%;aspect-ratio:526/330}
+#overlay{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
+#viewport:fullscreen{width:100vw;height:100vh;border-radius:0}
+#studio #viewport:fullscreen #film{max-height:100vh;height:100vh}
+#exitFull{display:none}
+#viewport:fullscreen #exitFull{position:absolute;display:grid;right:20px;bottom:22px;color:white;background:#112034a8}
+#hudToggle.active{background:#10765e;color:#fff;box-shadow:none}
+#hudToggle,#moment,#full,#events{padding:8px 12px;font-size:13px}
+#seek{margin:12px 0;display:block}
+#filters{margin:15px 0;gap:5px}
+#filters button{font-size:12px;padding:8px 10px}
+#filters button:disabled{opacity:.45}
+#eventList{margin-bottom:15px;max-height:48vh}
+#eventList .eventRow{justify-content:start;text-align:left;padding:14px 10px;background:none;border-radius:0;border-bottom:1px solid var(--line);margin:0;font-size:13px;overflow-wrap:anywhere}
+#eventList .eventRow:hover{background:var(--btn)}
+.eventRow i{flex:none}
+.eventRow time{font-variant-numeric:tabular-nums;color:var(--sub);margin-right:6px}
+@media(max-width:620px){#clip{font-size:11px}#studio #viewport #film{max-height:none}#hudToggle,#moment,#full,#events{font-size:12px;padding:8px 11px}#viewport{border-radius:14px}}
+@media(min-width:901px){#studio .cols{grid-template-columns:minmax(0,1.42fr) minmax(0,1fr)}#studio .cols video,#studio .cols .map{max-height:46vh}}
