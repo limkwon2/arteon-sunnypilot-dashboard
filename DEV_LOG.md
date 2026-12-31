@@ -5,18 +5,27 @@
 
 ---
 
-## [현재 상태 요약 · 2026-12-31 09:20 KST]
-- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — **최종 주차 확대 플레이어 `20261231-parkzoom1` 배포 완료**
-- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — `20261231-parkzoom1` 배포 완료
-- **GitHub (`limkwon2/arteon-sunnypilot-dashboard`)**: `d3e1f33`까지 커밋 & 푸시 완료
+## [현재 상태 요약 · 2026-12-31 10:56 KST]
+- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — `20261231-parkzoom1` 배포 완료
+- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — `20261231-parkzoom1` + **`assist-stats.js` 12/30 정적 스냅샷 완전 격리(`20261231-dev1`) 완료**
+- **GitHub (`limkwon2/arteon-sunnypilot-dashboard`)**: 최신 커밋 반영
 - **콤마4 (`limkwon2/sunnypilot` · 브랜치 `james-speedcam`)**:
   - 최신 커밋: **`2b86897`** (`mici HUD: keep MAX speed box visible for fixed & section KR speedcams via SHM target`) — 재부팅 반영 완료
   - 실차 단속 DB: `/data/sunnypilot-collector/kr_speedcams_v2.sqlite3` (`MODE=v3`, `PAIR_CAMS=897`, SHA-256 `286e6dc4...`)
   - 실차 업로더: `/data/sunnypilot-collector/sunnypilot_uploader.py` (`trip_meta`→`meta` 오타 수정, `route_segments` 선저장 & HD 예외 격리 패치 완료, 12/31 `00000055` 복구 완료)
 - **미완료 / 선택 후속 작업 (TODO)**:
   1. 다음 주행 시 고정식 카메라 감속 중 `MAX` 목표 속도 표시 실주행 확인.
-  2. (선택) `ha_dev/preview/assist-stats.js`가 현재 읽기 전용으로 `/api/sunnypilot_arteon/live/assist_summary.json` 및 `day_insights.json`을 읽고 있음 — 원하면 Dev 정적 스냅샷으로 추가 분리 가능.
-  3. (선택) 분기별 공공데이터 자동 갱신 + HA 알림 파이프라인 구축.
+  2. (선택) 분기별 공공데이터 자동 갱신 + HA 알림 파이프라인 구축.
+
+---
+
+## 2026-12-31 10:56 KST · Antigravity Dev `assist-stats.js` 정적 스냅샷 분리 (100% 격리 완성)
+
+- **배경**: Dev(`ha_dev/preview/assist-stats.js`)만 유일하게 읽기 전용으로 Prod API(`/api/sunnypilot_arteon/live/assist_summary.json`, `day_insights.json`)를 참조하고 있었음.
+- **작업 내용**:
+  - HA `assist_stats.py`로 12/30 기준 스냅샷 2종(`dev_assist_summary_2026-12-30.json`, `dev_day_insights_2026-12-30.json`)을 생성해 `ha_dev/preview/`에 배치.
+  - `ha_dev/preview/assist-stats.js`에 `IS_DEV`(`/arteon_card/`) 분기를 추가해 Dev에서는 정적 스냅샷만 읽도록 분리 (`app.js` import `?v=20261231-dev1`).
+- **검증/배포**: `node --check` 통과, `deploy_dev.sh`로 HA Dev 배포 및 GitHub 푸시 완료. (Dev ↔ Prod 데이터 무접점 격리 100% 완성)
 
 ---
 

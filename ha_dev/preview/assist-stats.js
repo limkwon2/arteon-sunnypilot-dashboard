@@ -111,12 +111,14 @@ export const ASSIST_CSS = `
 .dpf-xl small{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
 `;
 
+const IS_DEV = typeof location !== 'undefined' && location.pathname.includes('/arteon_card/');
 const st = {data: null, scope: 'auto', chart: 'day', day: null, tip: null, shown: null, target: null, animSeq: 0};
 const dayInsMap = new Map();
 
 export async function fetchAssistSummary() {
+  const url = IS_DEV ? './dev_assist_summary_2026-12-30.json' : '/api/sunnypilot_arteon/live/assist_summary.json';
   try {
-    const r = await fetch('/api/sunnypilot_arteon/live/assist_summary.json', {credentials: 'same-origin', cache: 'no-cache'});
+    const r = await fetch(url, {credentials: 'same-origin', cache: 'no-cache'});
     if (r.ok) st.data = await r.json();
   } catch {}
   return st.data;
@@ -124,8 +126,11 @@ export async function fetchAssistSummary() {
 
 export async function fetchDayInsights(day) {
   if (!day) return null;
+  const url = IS_DEV
+    ? './dev_day_insights_2026-12-30.json'
+    : '/api/sunnypilot_arteon/live/day_insights.json?day=' + encodeURIComponent(day);
   try {
-    const r = await fetch('/api/sunnypilot_arteon/live/day_insights.json?day=' + encodeURIComponent(day), {credentials: 'same-origin', cache: 'no-cache'});
+    const r = await fetch(url, {credentials: 'same-origin', cache: 'no-cache'});
     if (r.ok) {
       const d = await r.json();
       dayInsMap.set(day, d);
