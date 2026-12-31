@@ -5,15 +5,14 @@
 
 ---
 
-## [현재 상태 요약 · 2026-12-31 02:00 KST]
-- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — URL 전환 완료 및 최신 배포(`20261231-parkfast2` / `dpfpark1` / `flow2` / `trace3` / `drive2` / `20261230-ai6`)
-- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — 5연타 전환 대상 `/arteon-live/0` 반영 완료
-- **GitHub (`limkwon2/arteon-sunnypilot-dashboard`)**: 오늘 Codex/Antigravity 변경분 전체(`preview/`, `ha_dev/`, `ha_cards/`, `ha_component/`, `scripts/`, `DEV_LOG.md`, `CODEX_HANDOFF.md`, `AGENTS.md`) 커밋 & 푸시 완료
+## [현재 상태 요약 · 2026-12-31 09:20 KST]
+- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — **최종 주차 확대 플레이어 `20261231-parkzoom1` 배포 완료**
+- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — `20261231-parkzoom1` 배포 완료
+- **GitHub (`limkwon2/arteon-sunnypilot-dashboard`)**: `d3e1f33`까지 커밋 & 푸시 완료
 - **콤마4 (`limkwon2/sunnypilot` · 브랜치 `james-speedcam`)**:
-  - 최신 커밋: **`2b86897`** (`mici HUD: keep MAX speed box visible for fixed & section KR speedcams via SHM target`)
-  - 콤마4 장치에 `git pull origin james-speedcam` → `PY_COMPILE_OK` → **`sudo reboot` 실행 완료 (재부팅 반영 완료)**
+  - 최신 커밋: **`2b86897`** (`mici HUD: keep MAX speed box visible for fixed & section KR speedcams via SHM target`) — 재부팅 반영 완료
   - 실차 단속 DB: `/data/sunnypilot-collector/kr_speedcams_v2.sqlite3` (`MODE=v3`, `PAIR_CAMS=897`, SHA-256 `286e6dc4...`)
-  - 실차 업로더: `/data/sunnypilot-collector/sunnypilot_uploader.py` (수동 북마크 `±30s` / 자동 `vCruise` 급감속 `±12s` HD `fcamera` 업로드 동작 중)
+  - 실차 업로더: `/data/sunnypilot-collector/sunnypilot_uploader.py` (`trip_meta`→`meta` 오타 수정, `route_segments` 선저장 & HD 예외 격리 패치 완료, 12/31 `00000055` 복구 완료)
 - **미완료 / 선택 후속 작업 (TODO)**:
   1. 다음 주행 시 고정식 카메라 감속 중 `MAX` 목표 속도 표시 실주행 확인.
   2. (선택) `ha_dev/preview/assist-stats.js`가 현재 읽기 전용으로 `/api/sunnypilot_arteon/live/assist_summary.json` 및 `day_insights.json`을 읽고 있음 — 원하면 Dev 정적 스냅샷으로 추가 분리 가능.
@@ -25,6 +24,32 @@
 
 - limkwon2/arteon-sunnypilot-dashboard의 master 최신본(9185b32)을 기준으로 20261231-dpfslots1을 Dev/Prod에 동기화. Dev 3D 차량 5연타 운영 전환 주소 /arteon-live/0도 공용 미러와 HA 배포본이 일치해 함께 반영.
 - 공유 파일 6개와 DEV_LOG.md만 이번 커밋에 포함. HA 라이브 파일과 SHA-256 일치 및 변경 JS 구문 검사 확인. HA 재배포나 Core 재시작은 수행하지 않음.
+
+---
+
+## 2026-12-31 09:17 KST · Antigravity 개발서버(Dev) 최종 주차 사진·영상 확대 플레이어 적용
+
+- **수정 파일**: `ha_dev/preview/app.js`, `ha_dev/preview/index.html` (`?v=20261231-parkzoom1`)
+- **구현 내용**:
+  - `여정` 탭 `#parkCamCard`에 `⛶ 확대` 버튼 추가 및 주차 영상/정지컷 클릭 시 전체화면 확대 모달(`#parkZoomModal`) 오픈.
+  - **사진(정지컷)·영상 모두** `1x / 2x / 3x / 4x` 버튼, `＋ / －`, 마우스 휠, 모바일 두 손가락 핀치로 `1.0x ~ 5.0x` 확대, 드래그 이동(패닝), 더블클릭 `1x` 초기화 지원.
+  - 하단 컨트롤바에 재생/일시정지, `-5초 / +5초`, `1분 처음`, `주차 정지컷`, 탐색 슬라이더 포함.
+- **검증/배포**: `node --check` 통과, `deploy_dev.sh`로 HA Dev 배포 완료, 사용자 확인 후 `deploy_prod.sh`로 HA Prod(`?v=20261231-parkzoom1`) 반영 및 GitHub 푸시 완료.
+
+---
+
+## 2026-12-31 08:45 KST · Antigravity 12/31 주행(`00000055`) 여정 누락 원인 규명 및 업로더 패치·복구
+
+- **원인**:
+  - 전날 HD `fcamera` 업로드 패치 시 `/data/sunnypilot-collector/sunnypilot_uploader.py`의 `hud.json` 처리 블록에서 `parse_qlog(qlog)` 반환 변수명이 `meta`인데 `_detect_hd_trigger_sec(hud_rows, trip_meta)`로 잘못 호출하여 `NameError`가 발생.
+  - `mark_uploaded(seg_key, "hud.json")`가 `route_segments` DB 저장보다 **앞서** 실행되고 예외가 `except Exception: pass`로 삼켜지면서, `qcamera.mp4`/`hud.json`/`pt.json` 세그먼트 파일은 HA에 모두 올라갔으나 `route_segments` 및 `publish_route_trip()`(`/api/sp/trip`)만 매 세그먼트마다 건너뛰어졌음.
+  - 또한 `_detect_hd_trigger_sec` 내부에서 `meta["points"]` 대신 `"route"` 키를 참조하고 있었음.
+- **수정 및 재발 방지**:
+  - `INSERT OR REPLACE INTO route_segments` + `changed_trip = True`를 HD 추출보다 **먼저** 실행하도록 순서 변경.
+  - `_detect_hd_trigger_sec(hud_rows, meta)` 변수명 수정 및 `meta.get("points") or meta.get("route")` 지원.
+  - HD 추출/업로드 블록을 독립 `try/except`로 격리하고 `[HD_ERR]` / `[HUD_ERR]` 로그 출력 추가.
+- **복구 및 검증**:
+  - `uploader_state.sqlite3`에서 `00000055--16f0653c0d--%`의 `hud.json` 완료 플래그 19건 초기화 후 업로더 재기동 → HA SQLite `trips`에 `00000055--16f0653c0d` 정상 등록 확인.
 
 ---
 
