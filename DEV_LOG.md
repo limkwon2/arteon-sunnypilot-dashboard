@@ -5,20 +5,20 @@
 
 ---
 
-## [현재 상태 요약 · 2026-12-31 19:57 KST]
-- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — **커스텀 카메라 서버/콤마4 동기화(`20261231-sync1`) 배포 완료**
+## [현재 상태 요약 · 2026-12-31 20:09 KST]
+- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — **커스텀 카메라 서버/콤마4 동기화(`20261231-sync1`) 배포 및 활성화 완료**
 - **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — `20261231-sync1` 배포 완료
-- **HA 커스텀 컴포넌트 (`/config/custom_components/sunnypilot_arteon/__init__.py`)**: `/api/sunnypilot_arteon/custom_cams` 추가 배포 완료 (**HA Core 재시작 1회 대기 중**)
+- **HA 커스텀 컴포넌트 (`/config/custom_components/sunnypilot_arteon/__init__.py`)**: `import threading` 누락 보완 후 HA Core 재시작 완료 (`/api/sunnypilot_arteon/custom_cams?env=prod|dev` HTTP 200 확인)
 - **콤마4 (`limkwon2/sunnypilot` · 브랜치 `james-speedcam`)**:
-  - `kr_speedcam.py`: `/data/sunnypilot-collector/custom_cams.json` 15초 주기 자동 동기화 & `v3`/`v1` 실시간 룩업 병합 푸시 완료 (**콤마4 `git pull` 대기 중**)
+  - 최신 커밋: **`c06c5d0`** (`kr_speedcam: sync and lookup user-accepted custom_cams.json from HA`) — 원격 터미널 `git pull` + `py_compile` + `sudo reboot` 반영 완료
+  - `kr_speedcam.py`: `/data/sunnypilot-collector/custom_cams.json` 15초 주기 자동 동기화 & `v3`/`v1` 실시간 룩업 병합
 - **HA 백엔드 (`sunnypilot_receiver.py`, 포트 8100)**: `trips.json` 2.5초 디바운스 + `media-index.json` Lock 최적화 반영 및 단독 재기동 완료 (HA Core 재시작 없음)
 - **GitHub (`limkwon2/arteon-sunnypilot-dashboard`)**: 최신 커밋 반영
-- **콤마4 (`limkwon2/sunnypilot` · 브랜치 `james-speedcam`)**:
-  - 최신 커밋: **`2b86897`** (`mici HUD: keep MAX speed box visible for fixed & section KR speedcams via SHM target`) — 재부팅 반영 완료
+- **콤마4 실차 DB/업로더**:
   - 실차 단속 DB: `/data/sunnypilot-collector/kr_speedcams_v2.sqlite3` (`MODE=v3`, `PAIR_CAMS=897`, SHA-256 `286e6dc4...`)
   - 실차 업로더: `/data/sunnypilot-collector/sunnypilot_uploader.py` (`trip_meta`→`meta` 오타 수정, `route_segments` 선저장 & HD 예외 격리 패치 완료, 12/31 `00000055` 복구 완료)
 - **미완료 / 선택 후속 작업 (TODO)**:
-  1. 다음 주행 시 고정식 카메라 감속 중 `MAX` 목표 속도 표시 실주행 확인.
+  1. 다음 주행 시 고정식 카메라 감속 중 `MAX` 목표 속도 표시 및 수용한 커스텀 카메라 실차 인식 확인.
   2. (선택) 분기별 공공데이터 자동 갱신 + HA 알림 파이프라인 구축.
 
 ---
