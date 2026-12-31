@@ -8,7 +8,7 @@ import {setupNav,animateFigures,revealCharts} from './motion.js?v=20261231-flow2
 import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel,fetchDayInsights,getDayInsights} from './assist-stats.js?v=20261231-dpfslots1'
 import {fetchConsumables,saveConsumablesConfig,renderConsumablesCard,renderConsumablesSettings} from './consumables.js?v=20261226-1'
 import {fetchSpeedcamCfg,saveSpeedcamCfg,renderSpeedcamPopover,overspeedModeFlags} from './speedcam.js?v=20261229-pop1'
-import {fetchAiCandidates,getActiveCandidates,renderUnmappedOverlay,openCustomCamsModal} from './unmapped_cam.js?v=20261231-search1'
+import {fetchAiCandidates,getActiveCandidates,renderUnmappedOverlay,openCustomCamsModal} from './unmapped_cam.js?v=20261231-sync1'
 import marks from './brand.js'
 document.querySelectorAll('[data-brand]').forEach(el=>el.src=marks[el.dataset.brand])
 import {vehicle} from './vehicle.js?v=20261231-drive2'

@@ -5,9 +5,12 @@
 
 ---
 
-## [현재 상태 요약 · 2026-12-31 11:36 KST]
-- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — **리플레이 다중 북마크 점프(`20261231-bm1`) + 전국 단속지도 검색창(`20261231-search1`) 배포 완료** (롤백 백업: `/config/sunnypilot_arteon_data/prod_preview_bak_20261231_bm1.tar.gz`)
-- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — `20261231-bm1` + `20261231-search1` + `assist-stats.js` 격리(`20261231-dev1`) 완료
+## [현재 상태 요약 · 2026-12-31 19:57 KST]
+- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — **커스텀 카메라 서버/콤마4 동기화(`20261231-sync1`) 배포 완료**
+- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — `20261231-sync1` 배포 완료
+- **HA 커스텀 컴포넌트 (`/config/custom_components/sunnypilot_arteon/__init__.py`)**: `/api/sunnypilot_arteon/custom_cams` 추가 배포 완료 (**HA Core 재시작 1회 대기 중**)
+- **콤마4 (`limkwon2/sunnypilot` · 브랜치 `james-speedcam`)**:
+  - `kr_speedcam.py`: `/data/sunnypilot-collector/custom_cams.json` 15초 주기 자동 동기화 & `v3`/`v1` 실시간 룩업 병합 푸시 완료 (**콤마4 `git pull` 대기 중**)
 - **HA 백엔드 (`sunnypilot_receiver.py`, 포트 8100)**: `trips.json` 2.5초 디바운스 + `media-index.json` Lock 최적화 반영 및 단독 재기동 완료 (HA Core 재시작 없음)
 - **GitHub (`limkwon2/arteon-sunnypilot-dashboard`)**: 최신 커밋 반영
 - **콤마4 (`limkwon2/sunnypilot` · 브랜치 `james-speedcam`)**:
@@ -17,6 +20,18 @@
 - **미완료 / 선택 후속 작업 (TODO)**:
   1. 다음 주행 시 고정식 카메라 감속 중 `MAX` 목표 속도 표시 실주행 확인.
   2. (선택) 분기별 공공데이터 자동 갱신 + HA 알림 파이프라인 구축.
+
+---
+
+## 2026-12-31 19:57 KST · Antigravity 커스텀 카메라 HA ↔ 콤마4 실차 DB 자동 동기화 구현
+
+- **아키텍처 (종단간 파이프라인)**:
+  1. **HA 백엔드 (`ha_backend/sunnypilot_arteon/__init__.py`)**: `SunnyPilotCustomCamsView` (`/api/sunnypilot_arteon/custom_cams?env=prod|dev`) 추가. Prod(`custom_cams.json`) / Dev(`custom_cams_dev.json`) 완전 격리, 웹 UI 쿠키 및 콤마4 Bearer 토큰 인증 지원.
+  2. **HA 프런트엔드 (`unmapped_cam.js?v=20261231-sync1`)**: `수용`/`삭제` 시 `localStorage`와 함께 HA `/api/sunnypilot_arteon/custom_cams`에 즉시 `POST` 저장 및 서버-로컬 병합 동기화.
+  3. **콤마4 (`kr_speedcam.py`)**: `_cfg_sync_loop`에서 약 15초마다 `/api/sunnypilot_arteon/custom_cams?env=prod`를 읽어 `/data/sunnypilot-collector/custom_cams.json` 원자적 저장, `_load_custom_cams_if_changed()`(mtime 감시)로 `v3`/`v1` 룩업에 실시간 병합(분기별 `kr_speedcams_v2.sqlite3` 갱신 시에도 유실 없음).
+- **검증/배포**:
+  - `node --check`, `py_compile`, `kr_speedcam` v3 커스텀 카메라 단위 테스트(`900001 50`, `900002 100`) 통과.
+  - HA Dev/Prod 프런트엔드 배포, HA `__init__.py` 배포, `limkwon2/sunnypilot` `james-speedcam` 푸시 및 `arteon-sunnypilot-dashboard` 푸시 완료. (HA Core 재시작 및 콤마4 `git pull` 후 최종 활성화)
 
 ---
 

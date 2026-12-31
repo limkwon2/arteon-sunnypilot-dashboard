@@ -1115,6 +1115,144 @@ class SunnyPilotSpeedcamConfigView(HomeAssistantView):
         return web.json_response(res, headers={"Cache-Control": "private, no-cache"})
 
 
+CUSTOM_CAMS_PATH = DATA_DIR / "custom_cams.json"
+CUSTOM_CAMS_DEV_PATH = DATA_DIR / "custom_cams_dev.json"
+_CUSTOM_CAMS_LOCK = threading.Lock()
+
+
+def _custom_cams_path(env: str) -> Path:
+    return CUSTOM_CAMS_DEV_PATH if env == "dev" else CUSTOM_CAMS_PATH
+
+
+def _sanitize_custom_cams(raw_list: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw_list, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for idx, item in enumerate(raw_list[:500]):
+        if not isinstance(item, dict):
+            continue
+        try:
+            lat = float(item.get("lat"))
+            lon = float(item.get("lon"))
+            limit_kph = int(item.get("limit_kph"))
+        except (TypeError, ValueError):
+            continue
+        if not (32.0 <= lat <= 39.5 and 124.0 <= lon <= 132.0 and 20 <= limit_kph <= 150):
+            continue
+        kind = str(item.get("cam_kind") or "fixed").strip()
+        if kind not in ("fixed", "signal", "section_start", "section_end", "mobile_box"):
+            kind = "fixed"
+        try:
+            cid = int(item.get("id") or (900001 + idx))
+        except (TypeError, ValueError):
+            cid = 900001 + idx
+        if cid < 900000:
+            cid = 900001 + idx
+        try:
+            brg = float(item["bearing"]) if item.get("bearing") is not None else None
+        except (TypeError, ValueError):
+            brg = None
+        out.append({
+            "id": cid,
+            "source_cand_id": str(item.get("source_cand_id") or "")[:80],
+            "lat": round(lat, 6),
+            "lon": round(lon, 6),
+            "limit_kph": limit_kph,
+            "cam_kind": kind,
+            "bearing": round(brg % 360.0, 1) if brg is not None else None,
+            "pass_spd_kph": item.get("pass_spd_kph"),
+            "date": str(item.get("date") or "")[:20],
+            "media_file": str(item.get("media_file") or "")[:80],
+            "pass_sec": item.get("pass_sec"),
+            "reason": str(item.get("reason") or "")[:300],
+            "saved_at": str(item.get("saved_at") or "")[:40],
+        })
+    return out
+
+
+def _load_custom_cams_sync(env: str = "prod") -> dict[str, Any]:
+    path = _custom_cams_path(env)
+    with _CUSTOM_CAMS_LOCK:
+        if path.exists():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    cams = _sanitize_custom_cams(raw.get("cameras"))
+                    return {
+                        "rev": int(raw.get("rev") or 1),
+                        "updated_at": str(raw.get("updated_at") or ""),
+                        "count": len(cams),
+                        "cameras": cams,
+                    }
+            except Exception:
+                pass
+    return {"rev": 0, "updated_at": "", "count": 0, "cameras": []}
+
+
+def _save_custom_cams_sync(cameras: Any, env: str = "prod") -> dict[str, Any]:
+    path = _custom_cams_path(env)
+    clean = _sanitize_custom_cams(cameras)
+    with _CUSTOM_CAMS_LOCK:
+        prev_rev = 0
+        if path.exists():
+            try:
+                old = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(old, dict):
+                    prev_rev = int(old.get("rev") or 0)
+            except Exception:
+                pass
+        payload = {
+            "rev": prev_rev + 1,
+            "updated_at": datetime.now(KST).isoformat(),
+            "count": len(clean),
+            "cameras": clean,
+        }
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(path)
+    return payload
+
+
+class SunnyPilotCustomCamsView(HomeAssistantView):
+    """Persist user-accepted custom speedcams on HA and sync to comma4."""
+
+    url = "/api/sunnypilot_arteon/custom_cams"
+    name = "api:sunnypilot_arteon:custom_cams"
+    requires_auth = False
+
+    def __init__(self, relay: TerminalRelay) -> None:
+        self.relay = relay
+
+    def _bearer_ok(self, request: web.Request) -> bool:
+        auth = request.headers.get("Authorization", "")
+        token = auth.removeprefix("Bearer ").strip() if auth.startswith("Bearer ") else ""
+        return bool(token) and (
+            secrets.compare_digest(token, self.relay.ingest_token)
+            or secrets.compare_digest(token, self.relay.token)
+        )
+
+    async def get(self, request: web.Request) -> web.Response:
+        if not (_verify_cookie(self.relay.cookie_secret, request.cookies.get("sp_arteon_sess")) or self._bearer_ok(request)):
+            return web.Response(status=401, text="Unauthorized")
+        env = "dev" if request.query.get("env") == "dev" else "prod"
+        res = await asyncio.to_thread(_load_custom_cams_sync, env)
+        return web.json_response(res, headers={"Cache-Control": "private, no-cache"})
+
+    async def post(self, request: web.Request) -> web.Response:
+        if not _verify_cookie(self.relay.cookie_secret, request.cookies.get("sp_arteon_sess")):
+            return web.Response(status=401, text="Unauthorized")
+        env = "dev" if request.query.get("env") == "dev" else "prod"
+        try:
+            body = await request.json()
+        except Exception:
+            return web.Response(status=400, text="Invalid JSON")
+        cams = body.get("cameras") if isinstance(body, dict) else body
+        if not isinstance(cams, list):
+            return web.Response(status=400, text="Invalid cameras list")
+        res = await asyncio.to_thread(lambda: _save_custom_cams_sync(cams, env=env))
+        return web.json_response(res, headers={"Cache-Control": "private, no-cache"})
+
+
 
 
 SIM_LOG_DIR = DATA_DIR / "sim_logs"
@@ -1219,6 +1357,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.http.register_view(SunnyPilotArchiveView(relay))
     hass.http.register_view(SunnyPilotConsumablesView(relay))
     hass.http.register_view(SunnyPilotSpeedcamConfigView(relay))
+    hass.http.register_view(SunnyPilotCustomCamsView(relay))
     hass.http.register_view(SunnyPilotSimLogView(relay))
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_acquire)

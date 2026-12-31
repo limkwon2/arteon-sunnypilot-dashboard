@@ -9,7 +9,7 @@ import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssis
 import {fetchConsumables,saveConsumablesConfig,renderConsumablesCard,renderConsumablesSettings} from './consumables.js?v=20261230-dev1'
 import {fetchSpeedcamCfg,saveSpeedcamCfg,renderSpeedcamPopover,overspeedModeFlags} from './speedcam.js?v=20261229-pop1'
 import {mountSpeedcamSim,openAllCamsModal} from './sim.js?v=20261230-ai5'
-import {fetchAiCandidates,getActiveCandidates,loadCustomCams,renderUnmappedOverlay} from './unmapped_cam.js?v=20261231-search1'
+import {fetchAiCandidates,getActiveCandidates,loadCustomCams,renderUnmappedOverlay} from './unmapped_cam.js?v=20261231-sync1'
 import marks from './brand.js'
 document.querySelectorAll('[data-brand]').forEach(el=>el.src=marks[el.dataset.brand])
 import {vehicle} from './vehicle.js?v=20261231-drive2'

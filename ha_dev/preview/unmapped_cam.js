@@ -8,10 +8,12 @@ const SEC_PATHS_URL = './kr_section_paths.json?v=20261230-1';
 const LS_CUSTOM = IS_DEV ? 'sp_custom_cams_dev_v1' : 'sp_custom_cams_prod_v1';
 const LS_DISMISSED = IS_DEV ? 'sp_dismissed_cands_dev_v1' : 'sp_dismissed_cands_prod_v1';
 const MEDIA_API = '/api/sunnypilot_arteon/media/';
+const CUSTOM_API = `/api/sunnypilot_arteon/custom_cams?env=${IS_DEV ? 'dev' : 'prod'}`;
 
 let candCache = null;
 let allCamsCache = null;
 let secPathsCache = null;
+let serverSyncPromise = null;
 
 export function loadCustomCams() {
   try {
@@ -20,9 +22,58 @@ export function loadCustomCams() {
   } catch { return []; }
 }
 
+async function pushCustomCamsToServer(arr) {
+  try {
+    await fetch(CUSTOM_API, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cameras: arr || [] }),
+    });
+  } catch {}
+}
+
+export async function syncCustomCamsFromServer(force = false) {
+  if (serverSyncPromise && !force) return serverSyncPromise;
+  serverSyncPromise = (async () => {
+    const local = loadCustomCams();
+    try {
+      const r = await fetch(CUSTOM_API, { credentials: 'same-origin', cache: 'no-cache' });
+      if (!r.ok) return local;
+      const d = await r.json();
+      const srv = Array.isArray(d?.cameras) ? d.cameras : [];
+      if (!srv.length && local.length) {
+        await pushCustomCamsToServer(local);
+        return local;
+      }
+      if (!local.length && srv.length) {
+        localStorage.setItem(LS_CUSTOM, JSON.stringify(srv));
+        window.dispatchEvent(new CustomEvent('sp-custom-cams-changed'));
+        return srv;
+      }
+      // Merge server + local cleanly (server authoritative for deletions unless local has newer unsynced source_cand_id)
+      const byKey = new Map();
+      const keyOf = (c) => c?.source_cand_id || `${Number(c?.lat || 0).toFixed(5)}:${Number(c?.lon || 0).toFixed(5)}:${c?.limit_kph || 0}`;
+      for (const c of srv) byKey.set(keyOf(c), c);
+      let added = false;
+      for (const c of local) {
+        const k = keyOf(c);
+        if (!byKey.has(k)) { byKey.set(k, c); added = true; }
+      }
+      const merged = [...byKey.values()];
+      localStorage.setItem(LS_CUSTOM, JSON.stringify(merged));
+      if (added) await pushCustomCamsToServer(merged);
+      window.dispatchEvent(new CustomEvent('sp-custom-cams-changed'));
+      return merged;
+    } catch { return local; }
+  })();
+  return serverSyncPromise;
+}
+
 export function saveCustomCams(arr) {
   localStorage.setItem(LS_CUSTOM, JSON.stringify(arr || []));
   window.dispatchEvent(new CustomEvent('sp-custom-cams-changed'));
+  void pushCustomCamsToServer(arr || []);
 }
 
 export function loadDismissedIds() {
@@ -45,6 +96,7 @@ export function resetCandidateReviews() {
 }
 
 export async function fetchAiCandidates(force = false) {
+  void syncCustomCamsFromServer(false);
   if (candCache && !force) return candCache;
   try {
     const r = await fetch(CAND_URL, { cache: 'no-cache' });
@@ -483,6 +535,7 @@ export async function openCustomCamsModal(baseLayerFn, initFilter = 'all') {
     fetchAiCandidates(),
     allCamsCache ? Promise.resolve(allCamsCache) : fetch(CAMS_P2_URL).then((r) => (r.ok ? r.json() : [])).then((d) => { allCamsCache = Array.isArray(d) ? d : []; return allCamsCache; }).catch(() => []),
     secPathsCache ? Promise.resolve(secPathsCache) : fetch(SEC_PATHS_URL).then((r) => (r.ok ? r.json() : {})).then((d) => { secPathsCache = d || {}; return secPathsCache; }).catch(() => ({})),
+    syncCustomCamsFromServer(true),
   ]);
   const byId = new Map();
   for (let i = 0; i < cams.length; i++) byId.set(cams[i][0], cams[i]);
