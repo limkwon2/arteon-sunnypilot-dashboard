@@ -504,9 +504,13 @@ export async function openCustomCamsModal(baseLayerFn, initFilter = 'all') {
     </style>
     <div id="ucAllBox">
       <div id="ucAllHead">
-        <div style="font-size:14px;font-weight:800;display:flex;align-items:center;gap:8px">
+        <div style="font-size:14px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <span>🗺 전국 과속 단속카메라 지도</span>
           <small id="ucmCnt" style="font-weight:700;color:#38bdf8">${cams.length.toLocaleString()}건</small>
+          <div style="display:inline-flex;align-items:center;gap:4px">
+            <input id="ucmSearch" type="search" placeholder="도로명·시군구·ID (Enter)" style="width:170px;max-width:44vw;padding:4px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.88);color:#f1f5f9;font-size:11.5px;outline:none" />
+            <button type="button" class="ucChipF" id="ucmSearchBtn" title="검색 위치로 이동">🔍</button>
+          </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">
           <button type="button" class="ucChipF active" data-f="all">전체</button>
@@ -567,7 +571,14 @@ export async function openCustomCamsModal(baseLayerFn, initFilter = 'all') {
   }
 
   let filter = initFilter || 'all';
+  let searchQuery = '';
+  const matchSearch = (c) => {
+    if (!searchQuery) return true;
+    const hay = `${c[0]} ${c[7] || ''} ${c[10] || ''} ${c[21] || ''}`.toLowerCase();
+    return hay.includes(searchQuery);
+  };
   const passFilter = (c) => {
+    if (!matchSearch(c)) return false;
     if (filter === 'ai' || filter === 'custom') return false;
     if (filter === 'section') return c[5] > 0;
     if (filter === 'matched') return c[12] === 'matched' && c[17] === 1;
@@ -615,7 +626,11 @@ export async function openCustomCamsModal(baseLayerFn, initFilter = 'all') {
       }
     }
     const cntEl = overlay.querySelector('#ucmCnt');
-    if (cntEl) cntEl.textContent = `화면 ${shown.toLocaleString()} / 전체 ${cams.length.toLocaleString()}건`;
+    if (cntEl) {
+      cntEl.textContent = searchQuery
+        ? `검색 결과 화면 ${shown.toLocaleString()}건`
+        : `화면 ${shown.toLocaleString()} / 전체 ${cams.length.toLocaleString()}건`;
+    }
   }
 
   function redrawUc(fit = false) {
@@ -642,6 +657,30 @@ export async function openCustomCamsModal(baseLayerFn, initFilter = 'all') {
     };
   });
   overlay.querySelector('#ucmExpBtn').onclick = () => exportCustomCamsJson();
+  const sInp = overlay.querySelector('#ucmSearch');
+  const sBtn = overlay.querySelector('#ucmSearchBtn');
+  const runSearch = (fly = true) => {
+    searchQuery = String(sInp?.value || '').trim().toLowerCase();
+    if (fly && searchQuery) {
+      const hits = [];
+      for (let i = 0; i < cams.length; i++) {
+        if (passFilter(cams[i])) hits.push([cams[i][1], cams[i][2]]);
+      }
+      if (hits.length === 1) m.setView(hits[0], 15, { animate: true });
+      else if (hits.length > 1) m.fitBounds(hits, { padding: [50, 50], maxZoom: 14, animate: true });
+    }
+    redrawCams();
+    if (searchQuery) {
+      const cntEl = overlay.querySelector('#ucmCnt');
+      const totalHits = cams.reduce((n, c) => n + (passFilter(c) ? 1 : 0), 0);
+      if (cntEl) cntEl.textContent = `검색 "${searchQuery}" ${totalHits.toLocaleString()}건`;
+    }
+  };
+  if (sBtn) sBtn.onclick = () => runSearch(true);
+  if (sInp) {
+    sInp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(true); } });
+    sInp.addEventListener('input', () => { if (!sInp.value.trim() && searchQuery) runSearch(false); });
+  }
   const close = () => { clearTimeout(rt); document.removeEventListener('keydown', onK); try { m.remove(); } catch {} overlay.remove(); };
   const onK = (e) => { if (e.key === 'Escape' && !document.getElementById('ucReviewBackdrop')) close(); };
   document.addEventListener('keydown', onK);
