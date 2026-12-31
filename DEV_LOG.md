@@ -5,9 +5,9 @@
 
 ---
 
-## [현재 상태 요약 · 2026-12-31 10:56 KST]
-- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — `20261231-parkzoom1` 배포 완료
-- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — `20261231-parkzoom1` + **`assist-stats.js` 12/30 정적 스냅샷 완전 격리(`20261231-dev1`) 완료**
+## [현재 상태 요약 · 2026-12-31 11:11 KST]
+- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — **공통 모듈 분리 `20261231-mod1` 배포 완료**
+- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — **`20261231-mod1` + `assist-stats.js` 12/30 스냅샷 격리(`20261231-dev1`) 완료**
 - **GitHub (`limkwon2/arteon-sunnypilot-dashboard`)**: 최신 커밋 반영
 - **콤마4 (`limkwon2/sunnypilot` · 브랜치 `james-speedcam`)**:
   - 최신 커밋: **`2b86897`** (`mici HUD: keep MAX speed box visible for fixed & section KR speedcams via SHM target`) — 재부팅 반영 완료
@@ -16,6 +16,16 @@
 - **미완료 / 선택 후속 작업 (TODO)**:
   1. 다음 주행 시 고정식 카메라 감속 중 `MAX` 목표 속도 표시 실주행 확인.
   2. (선택) 분기별 공공데이터 자동 갱신 + HA 알림 파이프라인 구축.
+
+---
+
+## 2026-12-31 11:11 KST · Antigravity `app.js` 공통 기능 모듈 분리 (`park-zoom.js`, `replay-trace.js`)
+
+- **분리 내용**:
+  - `park-zoom.js` (Dev & Prod 완전 동일): `renderParkCamHtml`, `openParkZoomModal`, `mountParkCam` — 최종 주차 카드 및 1x~5x 확대/패닝 라이트박스 플레이어 모듈화.
+  - `replay-trace.js` (Dev & Prod 완전 동일): `buildSpeedTrack`, `replaySpeedTrack`, `hudSpeedSamples`, `missingSpeedRanges`, `speedTracePlot` — 리플레이 속도 그래프 및 GPS 공백 HUD 보완 로직 모듈화.
+  - `ha_dev/preview/app.js` 및 `ha_prod/preview/app.js`에서 중복 코드 약 160줄씩 제거 (`?v=20261231-mod1`).
+- **검증/배포**: `node --check` 6개 파일 통과, `deploy_dev.sh` / `deploy_prod.sh` 배포 및 GitHub(`limkwon2/arteon-sunnypilot-dashboard`) 커밋·푸시 완료.
 
 ---
 

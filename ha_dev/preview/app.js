@@ -2,6 +2,8 @@ import {weather} from './weather.js?v=20261221-7'
 import {mountHUD} from './hud.js?v=20261229-cam2'
 import {buildReplayCamLookup} from './replay-speedcam.js?v=20261230-p2v6'
 import {segmentCache,timeCursor} from './replay-cache.js'
+import {renderParkCamHtml,mountParkCam} from './park-zoom.js?v=20261231-mod1'
+import {replaySpeedTrack,hudSpeedSamples,buildSpeedTrack,missingSpeedRanges,speedTracePlot} from './replay-trace.js?v=20261231-mod1'
 import {setupNav,animateFigures,revealCharts} from './motion.js?v=20261231-flow2'
 import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssistInteractions,renderDpfPanel,fetchDayInsights,getDayInsights} from './assist-stats.js?v=20261231-dev1'
 import {fetchConsumables,saveConsumablesConfig,renderConsumablesCard,renderConsumablesSettings} from './consumables.js?v=20261230-dev1'
@@ -491,96 +493,13 @@ function journey(finalParking=false){
  <div class="data split wrap"><button id="end">${icon('map-pin')}${i===trips.length-1?'최종 주차':'세션 도착지'} · ${y.toFixed(5)}, ${x.toFixed(5)}</button><div class="row"><a target="_blank" rel="noreferrer" href="https://map.naver.com/v5/search/${y}%2C%20${x}">네이버 지도 ↗</a><a target="_blank" rel="noreferrer" href="https://map.kakao.com/link/map/Arteon,${y},${x}">카카오맵 ↗</a></div></div>${park?(()=>{
   const id=t.id?.slice(0,8)||'',m=idx[id]||{},lp=m.parts?.length?m.parts.at(-1):null,seg=(lp&&typeof lp==='object'?lp.i:lp)??Math.max(0,Math.floor((t.duration_s||0)/60))
   const pfx=LIVE_MODE?MEDIA_API:HA_DEV?ARCHIVE+'media/':'/'
-  return `<div id="parkCamCard" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><div class="split wrap" style="margin-bottom:8px"><small style="color:var(--muted)">${icon('camera')} 최종 주차 전방 카메라 · ${time(t.ended_at)} (#${seg})</small><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="parkPlay5" type="button" style="font-size:12px;padding:4px 10px">${icon('play')} 마지막 1분</button><button id="parkExpandBtn" type="button" style="font-size:12px;padding:4px 10px" title="사진·영상 크게 보기 및 확대/이동">⛶ 확대</button></div></div><video id="parkVid" playsinline muted preload="metadata" data-src="${pfx}${id}_${seg}.mp4" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#0a1220;display:block;cursor:zoom-in"></video><small id="parkCamStatus" style="display:block;margin-top:6px;color:var(--muted)">마지막 주차 시점 정지 프레임 (클릭 또는 확대 버튼으로 줌 가능)</small></div>`
+  return renderParkCamHtml({id,seg,endedTime:time(t.ended_at),pfx,cameraIcon:icon('camera'),playIcon:icon('play')})
  })():''}`
  if(park&&$('#parkVid')){
-  const pv=$('#parkVid'),id=t.id?.slice(0,8)||'',m=idx[id]||{},lp=m.parts?.length?m.parts.at(-1):null
-  let seg=(lp&&typeof lp==='object'?lp.i:lp)??Math.max(0,Math.floor((t.duration_s||0)/60)),triedPrev=false
+  const id=t.id?.slice(0,8)||'',m=idx[id]||{},lp=m.parts?.length?m.parts.at(-1):null
+  const seg=(lp&&typeof lp==='object'?lp.i:lp)??Math.max(0,Math.floor((t.duration_s||0)/60))
   const pfx=LIVE_MODE?MEDIA_API:HA_DEV?ARCHIVE+'media/':'/'
-  pv.onloadedmetadata=()=>{if(Number.isFinite(pv.duration)&&pv.duration>.2){pv.currentTime=Math.max(0,pv.duration-.15)}}
-  pv.onerror=()=>{
-   if(!pv.isConnected)return
-   if(!triedPrev&&seg>0){triedPrev=true;seg-=1;pv.src=`${pfx}${id}_${seg}.mp4`;pv.load();return}
-   if($('#parkCamStatus'))$('#parkCamStatus').textContent='주차 시점 영상이 아직 업로드되지 않았습니다.'
-  }
-  const loadParkVideo=()=>{if(pv.isConnected&&!pv.getAttribute('src'))pv.src=pv.dataset.src}
-  requestAnimationFrame(()=>requestAnimationFrame(loadParkVideo))
-  const openParkZoom=(autoPlay=false)=>{
-   loadParkVideo()
-   const src=pv.currentSrc||pv.getAttribute('src')||pv.dataset.src
-   if(!src)return
-   document.getElementById('parkZoomModal')?.remove()
-   const bd=document.createElement('div')
-   bd.id='parkZoomModal'
-   bd.style.cssText='position:fixed;inset:0;z-index:20050;background:rgba(2,6,23,.94);backdrop-filter:blur(8px);display:flex;flex-direction:column;color:#f1f5f9;font-family:inherit;user-select:none'
-   bd.innerHTML=`
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:rgba(15,23,42,.92);border-bottom:1px solid rgba(148,163,184,.2);flex-wrap:wrap">
-     <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700">
-      <span>📷 최종 주차 전방 카메라 · ${time(t.ended_at)} (#${seg})</span>
-      <span id="pzZoomBadge" style="padding:2px 8px;border-radius:999px;background:rgba(56,189,248,.18);border:1px solid rgba(56,189,248,.45);color:#7dd3fc;font-size:11.5px;font-variant-numeric:tabular-nums">1.0x</span>
-     </div>
-     <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
-      <button type="button" data-pz="1" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(148,163,184,.3);background:rgba(255,255,255,.08);color:#fff;font-size:12px;font-weight:700;cursor:pointer">1x</button>
-      <button type="button" data-pz="2" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(148,163,184,.3);background:rgba(255,255,255,.08);color:#fff;font-size:12px;font-weight:700;cursor:pointer">2x</button>
-      <button type="button" data-pz="3" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(148,163,184,.3);background:rgba(255,255,255,.08);color:#fff;font-size:12px;font-weight:700;cursor:pointer">3x</button>
-      <button type="button" data-pz="4" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(148,163,184,.3);background:rgba(255,255,255,.08);color:#fff;font-size:12px;font-weight:700;cursor:pointer">4x</button>
-      <button type="button" id="pzOut" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(148,163,184,.3);background:rgba(255,255,255,.08);color:#fff;font-size:12px;font-weight:700;cursor:pointer">－</button>
-      <button type="button" id="pzIn" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(148,163,184,.3);background:rgba(255,255,255,.08);color:#fff;font-size:12px;font-weight:700;cursor:pointer">＋</button>
-      <button type="button" id="pzClose" style="padding:5px 12px;border-radius:999px;border:1px solid rgba(248,113,113,.6);background:rgba(220,38,38,.85);color:#fff;font-size:12.5px;font-weight:800;cursor:pointer">✕ 닫기</button>
-     </div>
-    </div>
-    <div id="pzStage" style="flex:1;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000;touch-action:none;cursor:grab">
-     <video id="pzVid" playsinline muted preload="auto" src="${src}" style="max-width:100%;max-height:100%;object-fit:contain;transform-origin:center center;will-change:transform;pointer-events:none"></video>
-     <div style="position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:rgba(2,6,23,.65);color:#94a3b8;font-size:11px;padding:3px 10px;border-radius:999px;pointer-events:none;white-space:nowrap">휠/핀치/버튼으로 1x~5x 확대 · 드래그 이동 · 더블클릭 1x 초기화</div>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:4px;padding:8px 14px 10px;background:rgba(15,23,42,.95);border-top:1px solid rgba(148,163,184,.2)">
-     <div style="display:flex;align-items:center;gap:8px">
-      <input type="range" id="pzScrub" min="0" max="60" step="0.1" value="0" style="flex:1;accent-color:#38bdf8;cursor:pointer" />
-      <span id="pzTime" style="font-size:11.5px;color:#94a3b8;font-variant-numeric:tabular-nums;min-width:78px;text-align:right">0.0s / 0.0s</span>
-     </div>
-     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
-       <button type="button" id="pzBack5" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:700;cursor:pointer">◀ -5초</button>
-       <button type="button" id="pzPlay" style="padding:5px 14px;border-radius:8px;border:1px solid rgba(56,189,248,.55);background:rgba(2,132,199,.35);color:#fff;font-size:12px;font-weight:800;cursor:pointer">▶ 재생</button>
-       <button type="button" id="pzFwd5" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:700;cursor:pointer">+5초 ▶</button>
-       <button type="button" id="pzLast1m" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:700;cursor:pointer">⏮ 1분 처음</button>
-       <button type="button" id="pzParkEnd" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:700;cursor:pointer">🅿 주차 정지컷</button>
-      </div>
-     </div>
-    </div>`
-   document.body.appendChild(bd)
-   const zv=bd.querySelector('#pzVid'),st=bd.querySelector('#pzStage'),sc=bd.querySelector('#pzScrub'),tm=bd.querySelector('#pzTime'),pb=bd.querySelector('#pzPlay'),zb=bd.querySelector('#pzZoomBadge')
-   let scale=1,tx=0,ty=0,drag=null,pinch0=null
-   const clampPan=()=>{const mx=(st.clientWidth*(scale-1))/2+80,my=(st.clientHeight*(scale-1))/2+80;tx=Math.max(-mx,Math.min(mx,tx));ty=Math.max(-my,Math.min(my,ty))}
-   const applyZoom=(ns)=>{scale=Math.max(1,Math.min(5,ns));if(scale<=1.01){scale=1;tx=0;ty=0}else clampPan();zv.style.transform=`translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,0) scale(${scale.toFixed(3)})`;zb.textContent=`${scale.toFixed(1)}x`;st.style.cursor=scale>1?'grab':'default'}
-   const syncTm=()=>{const d=Number.isFinite(zv.duration)?zv.duration:0,c=zv.currentTime||0;if(d>0)sc.max=d.toFixed(1);sc.value=c.toFixed(1);tm.textContent=`${c.toFixed(1)}s / ${d.toFixed(1)}s`}
-   const initT=Number.isFinite(pv.currentTime)&&pv.currentTime>0?pv.currentTime:0
-   zv.onloadedmetadata=()=>{const d=Number.isFinite(zv.duration)?zv.duration:60;zv.currentTime=autoPlay?Math.max(0,d-60):(initT>0?Math.min(initT,d-.05):Math.max(0,d-.15));syncTm();if(autoPlay)zv.play().catch(()=>{})}
-   zv.ontimeupdate=syncTm;zv.onseeked=syncTm;zv.onplay=()=>{pb.textContent='⏸ 일시정지'};zv.onpause=()=>{pb.textContent='▶ 재생'}
-   pb.onclick=()=>{if(zv.paused)zv.play().catch(()=>{});else zv.pause()}
-   sc.oninput=()=>{zv.pause();zv.currentTime=Number(sc.value);syncTm()}
-   bd.querySelector('#pzBack5').onclick=()=>{zv.currentTime=Math.max(0,(zv.currentTime||0)-5);syncTm()}
-   bd.querySelector('#pzFwd5').onclick=()=>{zv.currentTime=Math.min(zv.duration||60,(zv.currentTime||0)+5);syncTm()}
-   bd.querySelector('#pzLast1m').onclick=()=>{zv.currentTime=Math.max(0,(zv.duration||60)-60);zv.play().catch(()=>{})}
-   bd.querySelector('#pzParkEnd').onclick=()=>{zv.pause();zv.currentTime=Math.max(0,(zv.duration||60)-.15);syncTm()}
-   bd.querySelectorAll('[data-pz]').forEach(b=>b.onclick=()=>applyZoom(Number(b.dataset.pz)))
-   bd.querySelector('#pzIn').onclick=()=>applyZoom(scale+0.5)
-   bd.querySelector('#pzOut').onclick=()=>applyZoom(scale-0.5)
-   st.addEventListener('wheel',e=>{e.preventDefault();applyZoom(scale*(e.deltaY<0?1.18:0.85))},{passive:false})
-   st.addEventListener('dblclick',()=>applyZoom(scale>1.2?1:2.2))
-   const pts=new Map()
-   st.addEventListener('pointerdown',e=>{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});st.setPointerCapture(e.pointerId);if(pts.size===1&&scale>1){drag={x:e.clientX,y:e.clientY,tx,ty};st.style.cursor='grabbing'}else if(pts.size===2){const [a,b]=[...pts.values()];pinch0={d:Math.hypot(a.x-b.x,a.y-b.y),s:scale};drag=null}})
-   st.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===2&&pinch0){const [a,b]=[...pts.values()];applyZoom(pinch0.s*(Math.hypot(a.x-b.x,a.y-b.y)/Math.max(10,pinch0.d)))}else if(drag&&scale>1){tx=drag.tx+(e.clientX-drag.x);ty=drag.ty+(e.clientY-drag.y);clampPan();zv.style.transform=`translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,0) scale(${scale.toFixed(3)})`}})
-   const endPtr=(e)=>{pts.delete(e.pointerId);if(pts.size<2)pinch0=null;if(pts.size===0){drag=null;st.style.cursor=scale>1?'grab':'default'}}
-   st.addEventListener('pointerup',endPtr);st.addEventListener('pointercancel',endPtr)
-   const closeZoom=()=>{document.removeEventListener('keydown',onK);if(Number.isFinite(zv.currentTime))try{pv.currentTime=zv.currentTime}catch{};bd.remove()}
-   const onK=(e)=>{if(e.key==='Escape')closeZoom()}
-   document.addEventListener('keydown',onK)
-   bd.querySelector('#pzClose').onclick=closeZoom
-  }
-  pv.onclick=()=>openParkZoom(false)
-  if($('#parkExpandBtn'))$('#parkExpandBtn').onclick=()=>openParkZoom(false)
-  if($('#parkPlay5'))$('#parkPlay5').onclick=()=>{loadParkVideo();if(Number.isFinite(pv.duration)){pv.currentTime=Math.max(0,pv.duration-60);pv.play().catch(()=>{})}}
+  mountParkCam({pv:$('#parkVid'),statusEl:$('#parkCamStatus'),expandBtn:$('#parkExpandBtn'),playBtn:$('#parkPlay5'),id,seg,endedTime:time(t.ended_at),pfx})
  }
  $('#end').onclick=()=>map.setView(end,17);icons()
  }
@@ -853,84 +772,7 @@ function read(k,replay){
  const u=(replay&&k==='fuel_lph')?'km/L':unit
  return `<div class="datum"><small>${lbl}</small><strong><span id="${k}"></span> <small>${u}</small></strong></div>`
 }
-// GPS speeds normally arrive every 1–2 s. Keep longer gaps out of interpolation.
-const MAX_SPEED_GAP_S=5
-function replaySpeedTrack(route,start){
- const samples=[]
- for(const p of route){
-  const sec=(Date.parse(p?.timestamp)-start)/1000
-  const value=p?.speed_kph
-  const speed=value==null
-   ?(p?.speed_mps!=null&&p.speed_mps!==''?Number(p.speed_mps)*3.6:NaN)
-   :(value===''?NaN:Number(value))
-  if(Number.isFinite(sec)&&Number.isFinite(speed)&&speed>=0)samples.push([sec,speed])
- }
- return buildSpeedTrack(samples,MAX_SPEED_GAP_S)
-}
-function hudSpeedSamples(rows,start,duration){
- const seconds=new Map()
- for(const [t,speed] of rows){
-  const sec=start+t
-  if(Number.isFinite(t)&&Number.isFinite(speed)&&speed>=0&&sec>=0&&sec<=duration){
-   const bin=Math.floor(sec)
-   if(!seconds.has(bin))seconds.set(bin,[sec,speed])
-  }
- }
- return [...seconds.values()]
-}
-function buildSpeedTrack(input,maxGap){
- const samples=[...new Map(input)].sort((a,b)=>a[0]-b[0])
- const gaps=[]
- const runs=[]
- let peak=null
- for(const sample of samples){
-  const previous=runs.at(-1)?.at(-1)
-  if(!previous||sample[0]-previous[0]>maxGap){
-   if(previous)gaps.push([previous[0],sample[0]])
-   runs.push([])
-  }
-  runs.at(-1).push(sample)
-  peak=Math.max(peak??0,sample[1])
- }
- const cursor=timeCursor(samples.map(([sec])=>sec))
- const at=sec=>{
-  if(!Number.isFinite(sec))return null
-  const i=cursor(sec),before=samples[i],after=samples[i+1]
-  if(!before||sec<before[0])return null
-  if(sec===before[0])return before[1]
-  if(!after||after[0]-before[0]>maxGap)return null
-  return before[1]+(after[1]-before[1])*(sec-before[0])/(after[0]-before[0])
- }
- return {runs,gaps,peak,count:samples.length,at}
-}
-function missingSpeedRanges(gps,duration,offset){
- const available=gps.runs
- const missing=available.length
-  ?[[0,available[0][0][0]+offset],
-    ...gps.gaps.map(([from,to])=>[from+offset,to+offset]),
-    [available.at(-1).at(-1)[0]+offset,duration]]
-  :[[0,duration]]
- return missing.map(([from,to])=>[Math.max(0,from),Math.min(duration,to)])
-  .filter(([from,to])=>to>from)
-}
-function speedTracePlot(gps,hud,duration,offset){
- const peak=gps.peak==null&&hud.peak==null?null:Math.max(gps.peak??0,hud.peak??0)
- const paths=[]
- for(const [track,shift,color,fill] of [[gps,offset,'var(--blue)',true],[hud,0,'#22b8cf',false]]){
-  for(const run of track.runs){
-   const points=run.map(([sec,speed])=>[(sec+shift)/duration*100,94-speed*.83/Math.max(1,peak)*100])
-   if(points.length===1){
-    const [[x,y]]=points
-    paths.push(`<circle cx="${x}" cy="${y}" r=".45" fill="${color}"/>`)
-   }else if(points.length>1){
-    if(fill)paths.push(`<polygon points="${points[0][0]},100 ${points.join(' ')} ${points.at(-1)[0]},100" fill="url(#blueFill)"/>`)
-    paths.push(`<polyline points="${points.join(' ')}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>`)
-   }
-  }
- }
- const suffix=hud.count?' · HUD 보완 구간':gps.count&&missingSpeedRanges(gps,duration,offset).length?' · GPS 기록 공백':''
- return {paths:paths.join(''),label:peak==null?'속도 기록 없음':`최고 ${peak.toFixed(0)} km/h${suffix}`}
-}
+// Speed trace helpers moved to ./replay-trace.js
 function trace(t,speedTrack,duration){
  const {paths,label}=speedTracePlot(speedTrack,buildSpeedTrack([],2),duration,0)
  return `<div class="traceBox"><div class="split"><label>주행 속도</label><small id="traceLabel">${label}</small></div><div id="trace" tabindex="0" role="slider" aria-label="속도 그래프에서 재생 위치 선택" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="blueFill" x2="0" y2="1"><stop stop-color="var(--blue)" stop-opacity=".42"/><stop offset="1" stop-color="var(--blue)" stop-opacity="0"/></linearGradient></defs><g id="tracePlots">${paths}</g></svg><i></i></div><div class="split"><small>${time(t.started_at)}</small><small>${time(t.ended_at)}</small></div></div>`
