@@ -60,6 +60,10 @@ STICKY_KEYS = (
 )
 
 DB_LOCK = threading.Lock()
+MEDIA_IDX_LOCK = threading.Lock()
+TRIPS_PUB_LOCK = threading.Lock()
+_trips_pub_timer: threading.Timer | None = None
+TRIPS_PUBLISH_DEBOUNCE_S = 2.5
 
 
 def resolve_nas_dir() -> Path | None:
@@ -275,26 +279,49 @@ def sanitize_trip_route(trip: dict) -> dict:
 
 
 def publish_live_trips(device_id: str = "arteon-online-test") -> None:
-    with DB_LOCK:
-        conn = sqlite3.connect(DB_PATH, timeout=15)
+    with TRIPS_PUB_LOCK:
+        with DB_LOCK:
+            conn = sqlite3.connect(DB_PATH, timeout=15)
+            try:
+                rows = conn.execute(
+                    "SELECT trip_id, started_at, payload_json FROM trips WHERE device_id=? ORDER BY started_at DESC LIMIT 50",
+                    (device_id,),
+                ).fetchall()
+            finally:
+                conn.close()
+
+        trips_out = []
+        for trip_id, started_at, payload_json in rows:
+            data = json.loads(payload_json)
+            trips_out.append({"observed_at": started_at, "data": data})
+        atomic_write_json(LIVE_WWW_DIR / "trips.json", trips_out)
+
+
+def schedule_publish_live_trips(device_id: str = "arteon-online-test", delay_s: float = TRIPS_PUBLISH_DEBOUNCE_S) -> None:
+    """Coalesce rapid trip updates into a single trips.json write after a short debounce."""
+    global _trips_pub_timer
+
+    def _flush() -> None:
         try:
-            rows = conn.execute(
-                "SELECT trip_id, started_at, payload_json FROM trips WHERE device_id=? ORDER BY started_at DESC LIMIT 50",
-                (device_id,),
-            ).fetchall()
-        finally:
-            conn.close()
+            publish_live_trips(device_id)
+        except Exception:
+            pass
 
-    trips_out = []
-    for trip_id, started_at, payload_json in rows:
-        data = json.loads(payload_json)
-        trips_out.append({"observed_at": started_at, "data": data})
-    atomic_write_json(LIVE_WWW_DIR / "trips.json", trips_out)
+    with TRIPS_PUB_LOCK:
+        if _trips_pub_timer is not None:
+            _trips_pub_timer.cancel()
+        t = threading.Timer(delay_s, _flush)
+        t.daemon = True
+        _trips_pub_timer = t
+        t.start()
 
 
-def publish_live_files(device_id: str = "arteon-online-test") -> None:
+def publish_live_files(device_id: str = "arteon-online-test", *, immediate_trips: bool = False) -> None:
     publish_live_state(device_id)
-    publish_live_trips(device_id)
+    if immediate_trips:
+        publish_live_trips(device_id)
+    else:
+        schedule_publish_live_trips(device_id)
 
 
 def backup_db_to_nas() -> None:
@@ -523,7 +550,7 @@ class ReceiverHandler(http.server.BaseHTTPRequestHandler):
             if not re.fullmatch(r"[0-9]{1,8}", seg):
                 self._send_json(400, {"error": "invalid_seg"})
                 return
-            if fname not in ("qlog.zst", "qcamera.ts", "qcamera.mp4", "hud.json", "pt.json"):
+            if fname not in ("qlog.zst", "qcamera.ts", "qcamera.mp4", "fcamera_hd.mp4", "hud.json", "pt.json"):
                 self._send_json(400, {"error": "unsupported_file"})
                 return
             dest = SEG_DIR / route / seg
@@ -537,27 +564,28 @@ class ReceiverHandler(http.server.BaseHTTPRequestHandler):
             tmp = dest / (save_name + ".tmp")
             tmp.write_bytes(save_bytes)
             tmp.replace(dest / save_name)
-            if fname in ("qcamera.mp4", "hud.json", "pt.json"):
+            if fname in ("qcamera.mp4", "fcamera_hd.mp4", "hud.json", "pt.json"):
                 route_short = route[:8]
-                ext = ".mp4" if fname == "qcamera.mp4" else (".hud.json.gz" if fname == "hud.json" else ".pt.json.gz")
+                ext = ".mp4" if fname == "qcamera.mp4" else ("_hd.mp4" if fname == "fcamera_hd.mp4" else (".hud.json.gz" if fname == "hud.json" else ".pt.json.gz"))
                 w_dst = MEDIA_WWW_DIR / f"{route_short}_{seg}{ext}"
                 w_tmp = MEDIA_WWW_DIR / f"{route_short}_{seg}{ext}.tmp"
                 w_tmp.write_bytes(save_bytes)
                 w_tmp.replace(w_dst)
                 if fname == "qcamera.mp4":
                     idx_path = LIVE_WWW_DIR / "media-index.json"
-                    try:
-                        idx = json.loads(idx_path.read_text(encoding="utf-8")) if idx_path.exists() else {}
-                    except Exception:
-                        idx = {}
-                    entry = idx.setdefault(route_short, {"time": qs.get("time", ["00:00:00"])[0], "parts": [], "starts": {}})
-                    seg_num = int(seg) if seg.isdigit() else 0
-                    if seg_num not in entry["parts"]:
-                        entry["parts"].append(seg_num)
-                        entry["parts"].sort()
-                    if qs.get("start"):
-                        entry["starts"][str(seg_num)] = qs["start"][0]
-                    atomic_write_json(idx_path, idx)
+                    with MEDIA_IDX_LOCK:
+                        try:
+                            idx = json.loads(idx_path.read_text(encoding="utf-8")) if idx_path.exists() else {}
+                        except Exception:
+                            idx = {}
+                        entry = idx.setdefault(route_short, {"time": qs.get("time", ["00:00:00"])[0], "parts": [], "starts": {}})
+                        seg_num = int(seg) if seg.isdigit() else 0
+                        if seg_num not in entry["parts"]:
+                            entry["parts"].append(seg_num)
+                            entry["parts"].sort()
+                        if qs.get("start"):
+                            entry["starts"][str(seg_num)] = qs["start"][0]
+                        atomic_write_json(idx_path, idx)
             self._send_json(200, {"ok": True, "saved": str(dest / save_name), "bytes": len(save_bytes)})
             return
 
@@ -635,7 +663,7 @@ def background_freshness_loop():
 
 def main():
     init_db()
-    publish_live_files("arteon-online-test")
+    publish_live_files("arteon-online-test", immediate_trips=True)
     t = threading.Thread(target=background_freshness_loop, daemon=True)
     t.start()
     socketserver.ThreadingTCPServer.allow_reuse_address = True

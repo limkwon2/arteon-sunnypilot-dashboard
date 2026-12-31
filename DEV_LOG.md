@@ -5,9 +5,10 @@
 
 ---
 
-## [현재 상태 요약 · 2026-12-31 11:11 KST]
-- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — **공통 모듈 분리 `20261231-mod1` 배포 완료**
-- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — **`20261231-mod1` + `assist-stats.js` 12/30 스냅샷 격리(`20261231-dev1`) 완료**
+## [현재 상태 요약 · 2026-12-31 11:14 KST]
+- **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — 공통 모듈 분리 `20261231-mod1` 배포 완료
+- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — `20261231-mod1` + `assist-stats.js` 12/30 스냅샷 격리(`20261231-dev1`) 완료
+- **HA 백엔드 (`sunnypilot_receiver.py`, 포트 8100)**: `trips.json` 2.5초 디바운스 + `media-index.json` Lock 최적화 반영 및 단독 재기동 완료 (HA Core 재시작 없음)
 - **GitHub (`limkwon2/arteon-sunnypilot-dashboard`)**: 최신 커밋 반영
 - **콤마4 (`limkwon2/sunnypilot` · 브랜치 `james-speedcam`)**:
   - 최신 커밋: **`2b86897`** (`mici HUD: keep MAX speed box visible for fixed & section KR speedcams via SHM target`) — 재부팅 반영 완료
@@ -16,6 +17,17 @@
 - **미완료 / 선택 후속 작업 (TODO)**:
   1. 다음 주행 시 고정식 카메라 감속 중 `MAX` 목표 속도 표시 실주행 확인.
   2. (선택) 분기별 공공데이터 자동 갱신 + HA 알림 파이프라인 구축.
+
+---
+
+## 2026-12-31 11:14 KST · Antigravity `sunnypilot_receiver.py` 디스크 쓰기 최적화
+
+- **수정 파일**: `ha_backend/sunnypilot_receiver.py` (라이브 `/share/CarrotJournalBackup/sunnypilot_arteon/sunnypilot_receiver.py`)
+- **최적화 내용**:
+  - `trips.json` 2.5초 디바운스(`schedule_publish_live_trips`, `TRIPS_PUB_LOCK`): 연속 세그먼트/주행 업로드 시 5.5MB `trips.json` 반복 전체 쓰기를 1회로 병합해 RPi4/SSD I/O 부하 감소(시작 시 `main()`에서는 즉시 1회 발행 유지).
+  - `media-index.json` 스레드 Lock(`MEDIA_IDX_LOCK`): 동시 세그먼트 업로드 시 `media-index.json` 읽기-수정-원자적 쓰기 경합 방지.
+  - 기존 라이브 전용이던 `fcamera_hd.mp4` 수신 지원도 `ha_backend/sunnypilot_receiver.py`와 GitHub에 동기화 완료.
+- **검증/배포**: `python3 -m py_compile` 통과, 포트 8100 독립 데몬 단독 재기동 완료(HA Core 재시작 없음), GitHub 푸시 완료.
 
 ---
 
