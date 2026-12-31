@@ -9,7 +9,7 @@ import {ASSIST_CSS,fetchAssistSummary,getAssistData,renderAssistPanel,mountAssis
 import {fetchConsumables,saveConsumablesConfig,renderConsumablesCard,renderConsumablesSettings} from './consumables.js?v=20261230-dev1'
 import {fetchSpeedcamCfg,saveSpeedcamCfg,renderSpeedcamPopover,overspeedModeFlags} from './speedcam.js?v=20261229-pop1'
 import {mountSpeedcamSim,openAllCamsModal} from './sim.js?v=20261230-ai5'
-import {fetchAiCandidates,getActiveCandidates,loadCustomCams,renderUnmappedOverlay} from './unmapped_cam.js?v=20261230-ai6'
+import {fetchAiCandidates,getActiveCandidates,loadCustomCams,renderUnmappedOverlay} from './unmapped_cam.js?v=20261231-search1'
 import marks from './brand.js'
 document.querySelectorAll('[data-brand]').forEach(el=>el.src=marks[el.dataset.brand])
 import {vehicle} from './vehicle.js?v=20261231-drive2'
@@ -552,7 +552,7 @@ function studio(highlight){
  let sec=highlight?moment:0,playing=false,rate=1,key='',last=0,frame=0,alive=true
  $('#studio').innerHTML=heading('리플레이 스튜디오',selectTrip())+`<div class="stack">
  <div class="panel glass stack"><div class="cols"><div id="viewport"><video playsinline muted id="film"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas><div id="pedalHud" style="position:absolute;right:10px;bottom:10px;z-index:4;display:flex;align-items:flex-end;gap:6px;padding:6px 8px;border-radius:10px;background:rgba(8,14,26,.62);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(8px);pointer-events:none" title="OP 요구 가감속 / 브레이크 / 엑셀 전개량"><div style="display:flex;flex-direction:column;align-items:center;gap:3px;padding-right:6px;border-right:1px solid rgba(255,255,255,.14)"><div style="position:relative;width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden"><span style="position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(255,255,255,.35)"></span><i id="pedalOpUp" style="position:absolute;left:0;right:0;bottom:50%;height:0%;background:#38bdf8;border-radius:4px 4px 0 0;transition:height .08s linear"></i><i id="pedalOpDn" style="position:absolute;left:0;right:0;top:50%;height:0%;background:#f59e0b;border-radius:0 0 4px 4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#7dd3fc;line-height:1">OP</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalBrk" style="display:block;width:100%;height:0%;background:#ef4444;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#fca5a5;line-height:1">B</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalGas" style="display:block;width:100%;height:0%;background:#22c55e;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#86efac;line-height:1">A</span></div></div><button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
- <div><div class="split wrap"><b id="stamp"></b><small id="clip"></small><div class="row"><button id="hudToggle" title="sunnypilot 로그 기반 HUD 켜기 / 끄기">HUD</button>${m.jump?'<button id="moment">보조 주행 장면</button>':''}<button id="full" aria-label="영상 전체 화면">${icon('maximize')}</button></div></div>
+ <div><div class="split wrap"><b id="stamp"></b><small id="clip"></small><div class="row"><button id="hudToggle" title="sunnypilot 로그 기반 HUD 켜기 / 끄기">HUD</button><button id="bmJump" hidden style="border-color:rgba(249,115,22,.55);background:rgba(249,115,22,.16);color:#fdba74" title="북마크 시점으로 이동 (여러 개인 경우 순차 이동)"></button>${m.jump?'<button id="moment">보조 주행 장면</button>':''}<button id="full" aria-label="영상 전체 화면">${icon('maximize')}</button></div></div>
  <input aria-label="재생 위치" type="range" id="seek" min="0" max="${duration}" step=".1">
  <div class="split wrap"><div class="row"><button id="back">−10초</button><button id="play" class="primary">재생</button><button id="next">+10초</button><select id="rate" aria-label="재생 배속">${[.5,1,2,4,8,16].map(v=>`<option value="${v}" ${v===1?'selected':''}>${v}×</option>`).join('')}</select></div>
  <button id="events">이벤트 ${list.length}개 ${icon('list')}</button></div></div></div>
@@ -621,6 +621,47 @@ function studio(highlight){
    }
   }finally{loadingSpeedHud=false}
  }
+ const bookmarks=[]
+ const updateBmBtn=()=>{
+  const b=$('#bmJump');if(!b)return
+  if(!bookmarks.length){b.hidden=true;return}
+  b.hidden=false
+  if(bookmarks.length===1){b.textContent=`📌 북마크 (${clock(bookmarks[0])})`;b.title='북마크 시점으로 이동';return}
+  let nextIdx=bookmarks.findIndex(tSec=>tSec>sec+1.5)
+  if(nextIdx<0)nextIdx=0
+  b.textContent=`📌 북마크 ${nextIdx+1}/${bookmarks.length} (${clock(bookmarks[nextIdx])})`
+  b.title='북마크 목록: '+bookmarks.map((x,k)=>`#${k+1} ${clock(x)}`).join(', ')
+ }
+ if($('#bmJump'))$('#bmJump').onclick=()=>{
+  if(!bookmarks.length)return
+  let idxBm=bookmarks.findIndex(tSec=>tSec>sec+1.5)
+  if(idxBm<0)idxBm=0
+  const target=bookmarks[idxBm]
+  seek(Math.max(0,target-2));play(true)
+  updateBmBtn()
+ }
+ ;(async function scanBookmarks(){
+  for(const part of parts){
+   if(!alive)return
+   try{
+    const data=await getJSON(hudUrl(fileOf(part))).catch(()=>null)
+    if(!alive)return
+    const rows=Array.isArray(data)?data:data?.frames
+    if(!rows?.length)continue
+    for(const r of rows){
+     const at=r?.[17]?.alertType
+     if(at&&String(at).includes('userBookmark')){
+      const bmSec=part.sec+Number(r[0]||0)
+      if(!bookmarks.length||Math.abs(bmSec-bookmarks.at(-1))>=6){
+       bookmarks.push(bmSec)
+       bookmarks.sort((a,b)=>a-b)
+       updateBmBtn()
+      }
+     }
+    }
+   }catch{}
+  }
+ })()
  const getCamAt=segT=>camLookup&&activePart?camLookup((activePart.sec||0)+segT):null
  const attachHud=()=>mountHUD(v,$('#overlay'),$('#hudToggle'),(speed,opAccel)=>{frameSpeed=speed;frameOpAccel=opAccel},getJSON,hudUrl,getCamAt,alignClock)
  if(LIVE_MODE&&!getAssistData())fetchAssistSummary().then(()=>{if(page===2)sync(true)})

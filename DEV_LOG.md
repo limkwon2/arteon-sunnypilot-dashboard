@@ -5,9 +5,9 @@
 
 ---
 
-## [현재 상태 요약 · 2026-12-31 11:14 KST]
+## [현재 상태 요약 · 2026-12-31 11:30 KST]
 - **HA 운영서버(Prod)**: `https://homeassistant202604.duckdns.org/arteon-live/0` (`/config/www/sunnypilot_arteon/preview/`) — 공통 모듈 분리 `20261231-mod1` 배포 완료
-- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — `20261231-mod1` + `assist-stats.js` 12/30 스냅샷 격리(`20261231-dev1`) 완료
+- **HA 개발서버(Dev)**: `https://homeassistant202604.duckdns.org/arteon-dev/0` (`/config/www/arteon_card/preview/`) — **리플레이 다중 북마크 점프(`20261231-bm1`) + 전국 단속지도 검색창(`20261231-search1`) 배포 완료** (컨펌 후 Prod 반영 예정)
 - **HA 백엔드 (`sunnypilot_receiver.py`, 포트 8100)**: `trips.json` 2.5초 디바운스 + `media-index.json` Lock 최적화 반영 및 단독 재기동 완료 (HA Core 재시작 없음)
 - **GitHub (`limkwon2/arteon-sunnypilot-dashboard`)**: 최신 커밋 반영
 - **콤마4 (`limkwon2/sunnypilot` · 브랜치 `james-speedcam`)**:
@@ -17,6 +17,16 @@
 - **미완료 / 선택 후속 작업 (TODO)**:
   1. 다음 주행 시 고정식 카메라 감속 중 `MAX` 목표 속도 표시 실주행 확인.
   2. (선택) 분기별 공공데이터 자동 갱신 + HA 알림 파이프라인 구축.
+
+---
+
+## 2026-12-31 11:30 KST · Antigravity 개발서버(Dev) 리플레이 북마크 점프 & 단속지도 검색창 적용
+
+- **수정 파일**: `ha_dev/preview/{app.js,index.html,sim.js,unmapped_cam.js}` (`?v=20261231-bm1`, `?v=20261231-search1`)
+- **구현 내용**:
+  - **리플레이 `📌 북마크` 점프 버튼**: `hud.json`에서 `userBookmark` 이벤트를 자동 스캔(6초 디바운스 중복 제거). 0개면 숨김, 1개면 해당 시점(-2초)으로 점프, **여러 개면 `1/N (MM:SS)` 형태로 표시되며 클릭 시 현재 시점 다음 북마크로 순차 이동(마지막 이후 1번 순환)**.
+  - **전국 단속지도 검색창 (`unmapped_cam.js`)**: 도로명·시군구·설치위치·ID 검색 입력 + Enter/🔍 클릭 시 해당 카메라들로 지도 자동 이동(`fitBounds`/`setView`) 및 건수 표시.
+- **검증/배포**: `node --check` 통과, `deploy_dev.sh`로 HA Dev 배포 및 GitHub 푸시 완료.
 
 ---
 

@@ -3,7 +3,7 @@
 import { KrSpeedCamSimV2 } from './sim_v2_engine.js?v=20261228-v2p7';
 import { KrSpeedCamSimP2 } from './sim_p2_engine.js?v=20261229-p2v3';
 import { BoeingClacker } from './boeing_clacker.js?v=20261229-1';
-import { fetchAiCandidates, getActiveCandidates, loadCustomCams, renderUnmappedOverlay, exportCustomCamsJson } from './unmapped_cam.js?v=20261230-ai6';
+import { fetchAiCandidates, getActiveCandidates, loadCustomCams, renderUnmappedOverlay, exportCustomCamsJson } from './unmapped_cam.js?v=20261231-search1';
 
 // Bombardier CRJ / Global style Overspeed Warning (crisp high-pitched alternating dual-tone electronic chime ~7 Hz)
 class BombardierOverspeed {
