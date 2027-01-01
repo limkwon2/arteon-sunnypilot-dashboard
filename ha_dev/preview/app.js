@@ -550,14 +550,26 @@ function studio(highlight){
  const list=(events[t.id]||[]).map(e=>({...e,pos:(parts[Math.floor(e.sec/120)]?.sec??0)+e.sec%120}))
  const moment=m.jump?parts.find(p=>p.i===m.jump[0]).sec+m.jump[1]:0
  let sec=highlight?moment:0,playing=false,rate=1,key='',last=0,frame=0,alive=true
- $('#studio').innerHTML=heading('리플레이 스튜디오',selectTrip())+`<div class="stack">
- <div class="panel glass stack"><div class="cols"><div id="viewport"><video playsinline muted id="film"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas><div id="pedalHud" style="position:absolute;right:10px;bottom:10px;z-index:4;display:flex;align-items:flex-end;gap:6px;padding:6px 8px;border-radius:10px;background:rgba(8,14,26,.62);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(8px);pointer-events:none" title="OP 요구 가감속 / 브레이크 / 엑셀 전개량"><div style="display:flex;flex-direction:column;align-items:center;gap:3px;padding-right:6px;border-right:1px solid rgba(255,255,255,.14)"><div style="position:relative;width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden"><span style="position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(255,255,255,.35)"></span><i id="pedalOpUp" style="position:absolute;left:0;right:0;bottom:50%;height:0%;background:#38bdf8;border-radius:4px 4px 0 0;transition:height .08s linear"></i><i id="pedalOpDn" style="position:absolute;left:0;right:0;top:50%;height:0%;background:#f59e0b;border-radius:0 0 4px 4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#7dd3fc;line-height:1">OP</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalBrk" style="display:block;width:100%;height:0%;background:#ef4444;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#fca5a5;line-height:1">B</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalGas" style="display:block;width:100%;height:0%;background:#22c55e;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#86efac;line-height:1">A</span></div></div><button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
- <div><div class="split wrap"><b id="stamp"></b><small id="clip"></small><div class="row"><button id="hudToggle" title="sunnypilot 로그 기반 HUD 켜기 / 끄기">HUD</button><button id="bmJump" hidden style="border-color:rgba(249,115,22,.55);background:rgba(249,115,22,.16);color:#fdba74" title="북마크 시점으로 이동 (여러 개인 경우 순차 이동)"></button>${m.jump?'<button id="moment">보조 주행 장면</button>':''}<button id="full" aria-label="영상 전체 화면">${icon('maximize')}</button></div></div>
+ const replayModeKey='arteon_replay_nerd_dev_v1'
+ let nerdMode=false
+ try{nerdMode=localStorage.getItem(replayModeKey)==='1'}catch{}
+ $('#studio').innerHTML=heading('리플레이 스튜디오',selectTrip())+`<div class="rpReplay${nerdMode?' rpNerd':''}">
+ <div class="panel glass stack rpPlayer"><div class="cols"><div id="viewport"><video playsinline muted id="film"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas><div id="pedalHud" style="position:absolute;right:10px;bottom:10px;z-index:4;display:flex;align-items:flex-end;gap:6px;padding:6px 8px;border-radius:10px;background:rgba(8,14,26,.62);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(8px);pointer-events:none" title="OP 요구 가감속 / 브레이크 / 엑셀 전개량"><div style="display:flex;flex-direction:column;align-items:center;gap:3px;padding-right:6px;border-right:1px solid rgba(255,255,255,.14)"><div style="position:relative;width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden"><span style="position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(255,255,255,.35)"></span><i id="pedalOpUp" style="position:absolute;left:0;right:0;bottom:50%;height:0%;background:#38bdf8;border-radius:4px 4px 0 0;transition:height .08s linear"></i><i id="pedalOpDn" style="position:absolute;left:0;right:0;top:50%;height:0%;background:#f59e0b;border-radius:0 0 4px 4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#7dd3fc;line-height:1">OP</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalBrk" style="display:block;width:100%;height:0%;background:#ef4444;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#fca5a5;line-height:1">B</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalGas" style="display:block;width:100%;height:0%;background:#22c55e;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#86efac;line-height:1">A</span></div></div><button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
+ <div class="rpControls"><div class="split wrap"><b id="stamp"></b><small id="clip"></small><div class="row wrap"><button type="button" id="replayNerdToggle" role="switch" aria-checked="${nerdMode}" aria-controls="replayDetails">너드 모드<span class="rpSwitch" aria-hidden="true"></span></button><button id="hudToggle" title="sunnypilot 로그 기반 HUD 켜기 / 끄기">HUD</button><button id="bmJump" hidden style="border-color:rgba(249,115,22,.55);background:rgba(249,115,22,.16);color:#fdba74" title="북마크 시점으로 이동 (여러 개인 경우 순차 이동)"></button>${m.jump?'<button id="moment">보조 주행 장면</button>':''}<button id="full" aria-label="영상 전체 화면">${icon('maximize')}</button></div></div>
  <input aria-label="재생 위치" type="range" id="seek" min="0" max="${duration}" step=".1">
  <div class="split wrap"><div class="row"><button id="back">−10초</button><button id="play" class="primary">재생</button><button id="next">+10초</button><select id="rate" aria-label="재생 배속">${[.5,1,2,4,8,16].map(v=>`<option value="${v}" ${v===1?'selected':''}>${v}×</option>`).join('')}</select></div>
  <button id="events">이벤트 ${list.length}개 ${icon('list')}</button></div></div></div>
- ${cockpit(t,speedTrack,duration)}<small>HUD는 영상 프레임에 맞춘 로그 시각화입니다. 지도는 GPS 표본 사이를 보간하며 이벤트 시각은 추정값입니다. 세션 DPF 기록 없음.</small><small class="credit">This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed under a custom license requiring permission for use.</small></div>`
+ ${cockpit(t,speedTrack,duration,nerdMode)}<div class="rpReplayFoot"><small>HUD는 영상 프레임에 맞춘 로그 시각화입니다. 지도는 GPS 표본 사이를 보간하며 이벤트 시각은 추정값입니다. 세션 DPF 기록 없음.</small><small class="credit">This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed under a custom license requiring permission for use.</small></div></div>`
  makeMap('syncMap')
+ const nerdToggle=$('#replayNerdToggle'),nerdDetails=$('#replayDetails'),replayLayout=$('#studio .rpReplay')
+ nerdToggle.onclick=()=>{
+  nerdMode=!nerdMode
+  nerdToggle.setAttribute('aria-checked',String(nerdMode))
+  nerdDetails.hidden=!nerdMode
+  replayLayout.classList.toggle('rpNerd',nerdMode)
+  try{localStorage.setItem(replayModeKey,nerdMode?'1':'0')}catch{}
+  map.invalidateSize({pan:false})
+ }
  $('#trace').onclick=e=>{const r=$('#trace').getBoundingClientRect();seek(duration*(e.clientX-r.left)/r.width)}
  $('#trace').onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(sec+(e.key==='ArrowLeft'?-10:10))}};L.polyline(coords(t),{weight:4,color:colors[sel%colors.length]}).addTo(map)
  map.fitBounds(coords(t),{padding:[20,20],maxZoom:16})
@@ -818,30 +830,29 @@ function trace(t,speedTrack,duration){
  const {paths,label}=speedTracePlot(speedTrack,buildSpeedTrack([],2),duration,0)
  return `<div class="traceBox"><div class="split"><label>주행 속도</label><small id="traceLabel">${label}</small></div><div id="trace" tabindex="0" role="slider" aria-label="속도 그래프에서 재생 위치 선택" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="blueFill" x2="0" y2="1"><stop stop-color="var(--blue)" stop-opacity=".42"/><stop offset="1" stop-color="var(--blue)" stop-opacity="0"/></linearGradient></defs><g id="tracePlots">${paths}</g></svg><i></i></div><div class="split"><small>${time(t.started_at)}</small><small>${time(t.ended_at)}</small></div></div>`
 }
-function cockpit(t,speedTrack,duration){
+function cockpit(t,speedTrack,duration,nerdMode){
  if(t){
   const miniArc=(k,lbl)=>`<div class="rpMiniArc"><svg viewBox="0 0 84 74"><circle cx="42" cy="42" r="33" pathLength="100"/><circle id="arc-${k}" cx="42" cy="42" r="33" pathLength="100"/></svg><b><span id="${k}">—</span>°C</b><span>${lbl}</span></div>`
   return `<div class="rpCockpit">
-  <div class="glass instruments" style="padding-bottom:20px"><div class="meters">${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}<div class="gearRead">${read('gear',true)}${read('boost_bar',true)}</div></div>${trace(t,speedTrack,duration)}<div class="gBox"><div class="scope"><i></i></div><div>${read('lat_g',true)}${read('lon_g',true)}</div></div></div>
-  <div class="rpGrid">
-   <div class="glass rpCard"><h4>유체 온도</h4><div class="rpTempRow">${miniArc('coolant_c','냉각수')}${miniArc('oil_c','엔진오일')}${miniArc('dsg_c','미션오일')}</div></div>
-   <div class="glass rpCard"><h4>부하 · 토크 · 흡기</h4>
-    <div class="rpMeterRow"><div class="split"><span>엔진 부하</span><b><span id="load_pct">—</span>%</b></div><div class="rpSegBar"><i id="bar-load" style="background:linear-gradient(90deg,#10b981,#f59e0b)"></i></div></div>
-    <div class="rpMeterRow"><div class="split"><span>토크</span><b><span id="torque_nm">—</span> Nm</b></div><div class="rpSegBar"><i id="bar-torque" style="background:linear-gradient(90deg,#2563eb,#38bdf8)"></i></div></div>
-    <span class="rpIntakePill">흡기 <b><span id="intake_c">—</span>°C</b></span>
-   </div>
-   <div class="glass rpCard"><h4>연비 · DPF</h4>
-    <div class="rpEconDpf">
-     <div class="rpSubBox"><small style="color:var(--muted)">순간 연비</small><div class="bigVal"><span id="fuel_lph">—</span> <small>km/L</small></div><div class="rpSegBar"><i id="bar-fuel" style="background:linear-gradient(90deg,#10b981,#34d399)"></i></div></div>
-     <div class="rpSubBox dpf"><div class="rpDpfRing"><svg viewBox="0 0 66 66"><circle cx="33" cy="33" r="27" pathLength="100"/><circle id="arc-dpf" cx="33" cy="33" r="27" pathLength="100"/></svg><span id="dpf_pct">—</span></div><small style="color:var(--muted)">DPF 재생 후</small><b style="font-size:13px"><span id="dpf">—</span> km</b></div>
-    </div>
-   </div>
+  <div class="glass instruments"><div class="meters">${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}<div class="gearRead">${read('gear',true)}</div></div>${trace(t,speedTrack,duration)}<div class="gBox"><div class="scope"><i></i></div><div>${read('lat_g',true)}${read('lon_g',true)}</div></div></div>
+   <div class="rpReplayBasics">
+    <div class="glass rpCard rpFuelCard"><div class="rpSubBox"><small style="color:var(--muted)">순간 연비</small><div class="bigVal"><span id="fuel_lph">—</span> <small>km/L</small></div><div class="rpSegBar"><i id="bar-fuel" style="background:linear-gradient(90deg,#10b981,#34d399)"></i></div></div></div>
    <div class="glass rpCard"><h4>페달</h4>
     <div class="rpPedalCols">
      <div class="rpPedalCol"><small>엑셀</small><div class="rpPedalTrack"><i id="bar-pedal" style="background:linear-gradient(180deg,#4ade80,#16a34a)"></i></div><b><span id="pedal_pct">—</span>%</b></div>
      <div class="rpPedalCol"><small>브레이크</small><div class="rpPedalTrack"><i id="bar-brake" style="background:linear-gradient(180deg,#f87171,#dc2626)"></i></div><b><span id="brake_pct">—</span>%</b></div>
     </div>
    </div>
+   </div>
+   <div id="replayDetails" class="rpGrid rpDetails" ${nerdMode?'':'hidden'}>
+   <div class="glass rpCard"><h4>유체 온도</h4><div class="rpTempRow">${miniArc('coolant_c','냉각수')}${miniArc('oil_c','엔진오일')}${miniArc('dsg_c','미션오일')}</div></div>
+   <div class="glass rpCard"><h4>엔진 · 과급</h4>
+    <div class="rpMeterRow"><div class="split"><span>엔진 부하</span><b><span id="load_pct">—</span>%</b></div><div class="rpSegBar"><i id="bar-load" style="background:linear-gradient(90deg,#10b981,#f59e0b)"></i></div></div>
+    <div class="rpMeterRow"><div class="split"><span>토크</span><b><span id="torque_nm">—</span> Nm</b></div><div class="rpSegBar"><i id="bar-torque" style="background:linear-gradient(90deg,#2563eb,#38bdf8)"></i></div></div>
+    ${read('boost_bar',true)}
+    <span class="rpIntakePill">흡기 <b><span id="intake_c">—</span>°C</b></span>
+   </div>
+    <div class="glass rpCard"><h4>DPF</h4><div class="rpSubBox dpf"><div class="rpDpfRing"><svg viewBox="0 0 66 66"><circle cx="33" cy="33" r="27" pathLength="100"/><circle id="arc-dpf" cx="33" cy="33" r="27" pathLength="100"/></svg><span id="dpf_pct">—</span></div><small style="color:var(--muted)">DPF 재생 후</small><b style="font-size:13px"><span id="dpf">—</span> km</b></div></div>
   </div></div>`
  }
  return `<div class="glass instruments"><div class="meters">${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}<div class="gearRead">${read('gear',false)}${read('boost_bar',false)}</div></div>

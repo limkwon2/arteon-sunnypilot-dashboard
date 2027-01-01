@@ -257,3 +257,29 @@ html.dark .calTodayBtn{color:#60a5fa}
 .wheelChart .pie>div{position:absolute;inset:0;height:auto;padding:12%;background:none;transform:none}
 .wheelChart .split>span{min-width:0}
 .wheelChart .split>b{white-space:nowrap}
+
+
+/* Replay mode */
+.rpReplay,.rpReplayFoot{display:grid;gap:12px}
+.rpReplay>*{min-width:0}
+.rpReplay .instruments{padding-bottom:20px}
+.rpReplayBasics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.rpReplay .rpFuelCard{justify-content:center}
+.rpReplay .rpDetails{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+#replayNerdToggle{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:12px}
+.rpSwitch{position:relative;width:27px;height:16px;border-radius:999px;background:var(--line);flex:none}
+.rpSwitch::before{content:"";position:absolute;width:12px;height:12px;top:2px;left:2px;border-radius:50%;background:#fff;transition:transform .15s ease}
+#replayNerdToggle[aria-checked="true"] .rpSwitch{background:var(--blue)}
+#replayNerdToggle[aria-checked="true"] .rpSwitch::before{transform:translateX(11px)}
+@media(prefers-reduced-motion:reduce){.rpSwitch::before{transition:none}}
+@media(min-width:1150px){
+ .rpReplay.rpNerd{grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start}
+ .rpReplay.rpNerd .rpPlayer .cols{display:contents}
+ .rpReplay.rpNerd #viewport{grid-row:1}
+ .rpReplay.rpNerd .rpControls{grid-row:2}
+ .rpReplay.rpNerd #syncMap{grid-row:3;height:230px}
+ .rpReplay.rpNerd .rpCockpit .instruments{grid-template-columns:minmax(0,1fr) auto;gap:14px}
+ .rpReplay.rpNerd .rpCockpit .traceBox{grid-row:2;grid-column:1/-1}
+ .rpReplay.rpNerd .rpReplayFoot{grid-column:1/-1}
+}
+@media(max-width:390px){.rpReplayBasics{grid-template-columns:1fr}}
