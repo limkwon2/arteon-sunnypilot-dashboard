@@ -143,9 +143,16 @@ def init_db() -> None:
 
 def atomic_write_json(path: Path, payload: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    tmp.replace(path)
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    # Request and background threads can publish the same file concurrently.
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(12)}.tmp")
+    stream = tmp.open("x", encoding="utf-8")
+    try:
+        with stream:
+            stream.write(encoded)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def build_live_state_payload(device_id: str = "arteon-online-test") -> dict:
