@@ -204,7 +204,7 @@ function lerpArr(a,b,f){
  for(let i=0;i<a.length;i++)out[i]=a[i]+(b[i]-a[i])*f
  return out
 }
-function road(g,a,e,half){
+function road(g,a,e,half,compact=false){
  if(!a[12]||!a[13]?.length)return
  const convert=project(a[12]),path=a[13],max=clamp(path.at(-3)/100,10,100)
  function strip(rawArr,w,limit,invert=true){
@@ -235,7 +235,8 @@ function road(g,a,e,half){
  return gr
  }
  const lanes=[e.outer?.[0],a[14],a[15],e.outer?.[1]]
- const innerGreen=['engaged','lat_only'].includes(stateOf(a,e))
+ const assisted=['engaged','lat_only'].includes(stateOf(a,e))
+ const innerGreen=!compact&&assisted
  lanes.forEach((l,i)=>{
  const p=e.laneLineProbs?.[i]??(l?.length?1:0)
  if(p>0){
@@ -252,9 +253,13 @@ function road(g,a,e,half){
  const gradient=g.createLinearGradient(0,1050,0,280)
  let n=0
  const ribbonHalf=Math.floor(ribbon.length/2),accelLen=e.accel?.length||0
- if(!long||accelLen<=1||ribbonHalf<=1){
+ const compactColor=assisted?'47,123,255':'220,224,230'
+ if(compact){
+ gradient.addColorStop(0,`rgba(${compactColor},.62)`);gradient.addColorStop(1,`rgba(${compactColor},.04)`)
+ }
+ if((!long||accelLen<=1||ribbonHalf<=1)&&!compact){
  gradient.addColorStop(0,'rgba(13,248,122,0.72)');gradient.addColorStop(.45,'rgba(72,255,130,0.48)');gradient.addColorStop(1,'rgba(114,255,92,0)')
- }else{
+ }else if(compact?a[7]&&accelLen>1&&ribbonHalf>1:long&&accelLen>1&&ribbonHalf>1){
  for(let i=0;i<ribbonHalf;i+=2){
  const t=1-(ribbon[i][1]-30)/1020
  if(t<0||t>1)continue
@@ -263,11 +268,15 @@ function road(g,a,e,half){
  const s=ax<-0.25?clamp(0.75-ax*0.4,0.75,1)*100:88
  const l=ax<-0.25?56:54
  const alpha=clamp((.78-t)/.42,0,1)*.62
- gradient.addColorStop(t,`hsla(${h},${s}%,${l}%,${alpha})`);n++
+ if(compact){
+  const rgb=ax<-.85?'255,77,79':ax<-.2?'255,173,31':compactColor
+  gradient.addColorStop(t,`rgba(${rgb},${alpha})`)
+ }else gradient.addColorStop(t,`hsla(${h},${s}%,${l}%,${alpha})`)
+ n++
  }
  }
- polygon(g,ribbon,long&&n<2?'rgba(13,248,122,0.42)':gradient)
- if(!long)return
+ polygon(g,ribbon,!compact&&long&&n<2?'rgba(13,248,122,0.42)':gradient)
+ if(!long&&!compact)return
  for(const lead of [[a[10],a[11],a[16]],e.leadTwo]){
  if(!lead||!(lead[0]>0)||lead[2]==null)continue
  const [dist,speed,yrel]=lead
@@ -427,17 +436,17 @@ function render(g,a,e,t,state,half,icbm,ratio,camInfo=null){
  g.restore()
  g.beginPath();g.rect(0,0,2160,1080);g.roundRect(30,30,2100,1020,61.2);g.fillStyle=borders[state];g.fill('evenodd')
 }
-export function drawSunnyPilotHud(canvas,rows,tSec,enabled=true,cluster=null,knownIndex=null,camInfo=null){
+export function drawSunnyPilotHud(canvas,rows,tSec,enabled=true,cluster=null,knownIndex=null,camInfo=null,paintCompact=null){
  if(!canvas)return
  const g=canvas.getContext('2d')
  if(!g)return
  g.clearRect(0,0,canvas.width,canvas.height)
  awaiting.delete(canvas)
- if(!enabled||!rows?.length)return
+ if(!enabled||!rows?.length){paintCompact?.(null);return}
  let l=knownIndex===null?0:knownIndex+1,r=rows.length
  while(knownIndex===null&&l<r){const m=(l+r)>>1;if(rows[m][0]<=tSec+.002)l=m+1;else r=m}
  let a=rows[l-1]
- if(!a||a[0]>tSec+.002||tSec-a[0]>.21)return
+ if(!a||a[0]>tSec+.002||tSec-a[0]>.21){paintCompact?.(null);return}
  const b=rows[l]
  if(b&&b[0]>a[0]&&b[0]-a[0]<=.25){
   const f=clamp((tSec-a[0])/(b[0]-a[0]),0,1)
@@ -451,7 +460,7 @@ export function drawSunnyPilotHud(canvas,rows,tSec,enabled=true,cluster=null,kno
   if(a[14]?.length&&b[14]?.length)a[14]=lerpArr(a[14],b[14],f)
   if(a[15]?.length&&b[15]?.length)a[15]=lerpArr(a[15],b[15],f)
  }
- if(!loaded){
+ if(!loaded&&!paintCompact){
  const id={};awaiting.set(canvas,id)
  ready.then(()=>{if(awaiting.get(canvas)===id&&canvas.isConnected)drawSunnyPilotHud(canvas,rows,tSec,enabled,cluster,knownIndex,camInfo)})
  }
@@ -468,7 +477,11 @@ export function drawSunnyPilotHud(canvas,rows,tSec,enabled=true,cluster=null,kno
  g.save()
  // Keep circles round on 526x330 qcamera. The road uses the entire raw image.
  g.scale(canvas.width/2160,canvas.height/1080)
- render(g,a,e,tSec,state,prev.width,prev.until>tSec&&!!e.enabled,canvas.width/(2*canvas.height),camInfo)
+ const cruiseOverride=prev.until>tSec&&!!e.enabled
+ if(paintCompact){
+  road(g,a,e,.85,true)
+  paintCompact({sample:a,meta:e,time:tSec,camera:camInfo,cruiseOverride})
+ }else render(g,a,e,tSec,state,prev.width,cruiseOverride,canvas.width/(2*canvas.height),camInfo)
  g.restore()
  canvas.dataset.sample=String(a[0]);canvas.dataset.status=state
 }

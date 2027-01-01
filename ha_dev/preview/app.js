@@ -1,5 +1,6 @@
 import {weather} from './weather.js?v=20261221-7'
-import {mountHUD} from './hud.js?v=20261229-cam2'
+import {mountHUD} from './hud.js?v=20270102-replay2'
+import {mountReplayHud,mountReplayVehicle,replayHudMarkup,replayVehicleMarkup} from './replay-visuals.js?v=20270102-replay2'
 import {buildReplayCamLookup} from './replay-speedcam.js?v=20261230-p2v6'
 import {segmentCache,timeCursor} from './replay-cache.js'
 import {renderParkCamHtml,mountParkCam} from './park-zoom.js?v=20261231-mod1'
@@ -554,7 +555,7 @@ function studio(highlight){
  let nerdMode=false
  try{nerdMode=localStorage.getItem(replayModeKey)==='1'}catch{}
  $('#studio').innerHTML=heading('리플레이 스튜디오',selectTrip())+`<div class="rpReplay${nerdMode?' rpNerd':''}">
- <div class="panel glass stack rpPlayer"><div class="cols"><div id="viewport"><video playsinline muted id="film"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas><div id="pedalHud" style="position:absolute;right:10px;bottom:10px;z-index:4;display:flex;align-items:flex-end;gap:6px;padding:6px 8px;border-radius:10px;background:rgba(8,14,26,.62);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(8px);pointer-events:none" title="OP 요구 가감속 / 브레이크 / 엑셀 전개량"><div style="display:flex;flex-direction:column;align-items:center;gap:3px;padding-right:6px;border-right:1px solid rgba(255,255,255,.14)"><div style="position:relative;width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden"><span style="position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(255,255,255,.35)"></span><i id="pedalOpUp" style="position:absolute;left:0;right:0;bottom:50%;height:0%;background:#38bdf8;border-radius:4px 4px 0 0;transition:height .08s linear"></i><i id="pedalOpDn" style="position:absolute;left:0;right:0;top:50%;height:0%;background:#f59e0b;border-radius:0 0 4px 4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#7dd3fc;line-height:1">OP</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalBrk" style="display:block;width:100%;height:0%;background:#ef4444;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#fca5a5;line-height:1">B</span></div><div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;display:flex;align-items:flex-end"><i id="pedalGas" style="display:block;width:100%;height:0%;background:#22c55e;border-radius:4px;transition:height .08s linear"></i></div><span style="font-size:9px;font-weight:700;color:#86efac;line-height:1">A</span></div></div><button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
+ <div class="panel glass stack rpPlayer"><div class="cols"><div id="viewport"><video playsinline muted id="film"></video><canvas id="overlay" width="1052" height="660" aria-label="sunnypilot 기록 HUD"></canvas>${replayHudMarkup()}<button id="exitFull" aria-label="전체 화면 닫기">${icon("minimize")}</button></div><div id="syncMap" class="map"></div></div>
  <div class="rpControls"><div class="split wrap"><b id="stamp"></b><small id="clip"></small><div class="row wrap"><button type="button" id="replayNerdToggle" role="switch" aria-checked="${nerdMode}" aria-controls="replayDetails">너드 모드<span class="rpSwitch" aria-hidden="true"></span></button><button id="hudToggle" title="sunnypilot 로그 기반 HUD 켜기 / 끄기">HUD</button><button id="bmJump" hidden style="border-color:rgba(249,115,22,.55);background:rgba(249,115,22,.16);color:#fdba74" title="북마크 시점으로 이동 (여러 개인 경우 순차 이동)"></button>${m.jump?'<button id="moment">보조 주행 장면</button>':''}<button id="full" aria-label="영상 전체 화면">${icon('maximize')}</button></div></div>
  <input aria-label="재생 위치" type="range" id="seek" min="0" max="${duration}" step=".1">
  <div class="split wrap"><div class="row"><button id="back">−10초</button><button id="play" class="primary">재생</button><button id="next">+10초</button><select id="rate" aria-label="재생 배속">${[.5,1,2,4,8,16].map(v=>`<option value="${v}" ${v===1?'selected':''}>${v}×</option>`).join('')}</select></div>
@@ -562,13 +563,17 @@ function studio(highlight){
  ${cockpit(t,speedTrack,duration,nerdMode)}<div class="rpReplayFoot"><small>HUD는 영상 프레임에 맞춘 로그 시각화입니다. 지도는 GPS 표본 사이를 보간하며 이벤트 시각은 추정값입니다. 세션 DPF 기록 없음.</small><small class="credit">This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed under a custom license requiring permission for use.</small></div></div>`
  makeMap('syncMap')
  const nerdToggle=$('#replayNerdToggle'),nerdDetails=$('#replayDetails'),replayLayout=$('#studio .rpReplay')
+ const hudRoot=$('#replayHud'),hudVisuals=mountReplayHud(hudRoot)
+ let driveVisuals=nerdMode?mountReplayVehicle(nerdDetails):null
  nerdToggle.onclick=()=>{
   nerdMode=!nerdMode
   nerdToggle.setAttribute('aria-checked',String(nerdMode))
   nerdDetails.hidden=!nerdMode
   replayLayout.classList.toggle('rpNerd',nerdMode)
   try{localStorage.setItem(replayModeKey,nerdMode?'1':'0')}catch{}
+  if(nerdMode&&!driveVisuals)driveVisuals=mountReplayVehicle(nerdDetails)
   map.invalidateSize({pan:false})
+  sync()
  }
  $('#trace').onclick=e=>{const r=$('#trace').getBoundingClientRect();seek(duration*(e.clientX-r.left)/r.width)}
  $('#trace').onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(sec+(e.key==='ArrowLeft'?-10:10))}};L.polyline(coords(t),{weight:4,color:colors[sel%colors.length]}).addTo(map)
@@ -581,7 +586,7 @@ function studio(highlight){
  const hudUrl=f=>LIVE_MODE?MEDIA_API+f+'.hud.json':(HA_DEV?ARCHIVE+'hud/':'/hud/')+f+'.json?v=4'
  const ptUrl=f=>MEDIA_API+f+'.pt.json'
  const moveTo=e=>{seek(e.pos-2);play(true)}
- let frameSpeed,frameOpAccel,camLookup=null,camCfgCache=null
+ let frameSpeed,frameOpAccel,frameHud,camLookup=null,camCfgCache=null
  const rebuildCam=()=>{buildReplayCamLookup(t.route,start,camCfgCache||{}).then(fn=>{camLookup=fn}).catch(()=>{})}
  fetchSpeedcamCfg().catch(()=>({})).then(cfg=>{camCfgCache=cfg;rebuildCam()})
  const alignClock=(rows,part=activePart)=>{
@@ -675,12 +680,13 @@ function studio(highlight){
   }
  })()
  const getCamAt=segT=>camLookup&&activePart?camLookup((activePart.sec||0)+segT):null
- const attachHud=()=>mountHUD(v,$('#overlay'),$('#hudToggle'),(speed,opAccel)=>{frameSpeed=speed;frameOpAccel=opAccel},getJSON,hudUrl,getCamAt,alignClock)
+ const onHudSample=(speed,opAccel,sample)=>{frameSpeed=speed;frameOpAccel=opAccel;frameHud=sample}
+ const attachHud=()=>mountHUD(v,$('#overlay'),$('#hudToggle'),onHudSample,getJSON,hudUrl,getCamAt,alignClock,{root:hudRoot,paint:hudVisuals.frame})
  if(LIVE_MODE&&!getAssistData())fetchAssistSummary().then(()=>{if(page===2)sync(true)})
  let hud=attachHud()
  function discardVideo(video){
    if(!video)return
-   video.onloadedmetadata=video.onended=video.onerror=video.onclick=video.oncanplay=null
+   video.onloadedmetadata=video.onended=video.onerror=video.onclick=video.oncanplay=video.onseeked=null
    video.pause();video.removeAttribute('src');video.load()
  }
  function prepareNext(index){
@@ -716,11 +722,16 @@ function studio(highlight){
  }
  filter('all')
  }
- let ptRows=[],ptKey=''
+ let ptRows=[],ptAt=()=>0,ptKey=''
  const loadPt=async file=>{
-   ptKey=file;ptRows=[]
+   ptKey=file;ptRows=[];ptAt=()=>0
    if(!LIVE_MODE)return
-   try{const data=await getJSON(ptUrl(file));if(alive&&ptKey===file)ptRows=data.rows||[]}catch{}
+   try{
+     const data=await getJSON(ptUrl(file))
+     if(!alive||ptKey!==file||!Array.isArray(data.rows))return
+     ptRows=data.rows;ptAt=timeCursor(ptRows.map(row=>row[0]))
+     if(!playing)sync()
+   }catch{}
  }
  function metadata(){
    if(pendingOffset!==null&&v.readyState>=1){
@@ -747,8 +758,9 @@ function studio(highlight){
    if(v===standby){standby=null;standbyFile=''}
    v.id='film';v.muted=true;v.playsInline=true;v.preload='auto'
    old.replaceWith(v);discardVideo(old)
-   key=file;activePart=part;frameSpeed=null;pendingOffset=offset
+   key=file;activePart=part;onHudSample(null,null,null);pendingOffset=offset
    v.onloadedmetadata=metadata;v.oncanplay=metadata;v.onended=advance
+   v.onseeked=()=>{if(!playing)sync()}
    v.onclick=()=>play(!playing)
    v.onerror=()=>{last=performance.now()}
    if(!v.getAttribute('src')){v.src=videoUrl(file);v.load()}
@@ -762,18 +774,17 @@ function studio(highlight){
  const point=pt(r[j]).map((a,i)=>mix(a,pt(r[k])[i]))
  pointer.setLatLng(point)
  if(!map.getBounds().contains(point))map.panTo(point,{animate:false})
- const a=t.session_telemetry?.[j]||{},b=t.session_telemetry?.[k]||a,ptRow=ptRows[Math.min(ptRows.length-1,Math.max(0,Math.round(offset*5)))]
+ const a=t.session_telemetry?.[j]||{},b=t.session_telemetry?.[k]||a
+ const sample=ptRows[ptAt(offset+.02)]
+ const ptRow=sample&&Math.abs(sample[0]-offset)<.28?sample:null
  const curSpd=Number.isFinite(frameSpeed)?frameSpeed:(speedTrack.at(sec-speedOffset())??hudSpeedTrack.at(sec))
- const gasPct=ptRow&&typeof ptRow[4]==='number'?Math.min(100,Math.max(0,Math.round(ptRow[4]))):null
- const brkPct=ptRow&&typeof ptRow[5]==='number'?(ptRow[5]>.3?Math.min(100,Math.round(ptRow[5]/60*100)):0):null
- if($('#pedalGas'))$('#pedalGas').style.height=(gasPct??0)+'%'
- if($('#pedalBrk'))$('#pedalBrk').style.height=(brkPct??0)+'%'
- if($('#pedalOpUp')&&$('#pedalOpDn')){
-  const oa=typeof frameOpAccel==='number'?frameOpAccel:0
-  $('#pedalOpUp').style.height=(oa>0?Math.min(50,oa/3*50):0)+'%'
-  $('#pedalOpDn').style.height=(oa<0?Math.min(50,-oa/3*50):0)+'%'
-  $('#pedalOpDn').style.background=oa<-1.5?'#fb7185':'#f59e0b'
- }
+ const recordedValue=(index,key)=>Number.isFinite(ptRow?.[index])?ptRow[index]:Number.isFinite(a[key])&&Number.isFinite(b[key])?mix(a[key],b[key]):null
+ const gasPct=Number.isFinite(ptRow?.[4])?Math.min(100,Math.max(0,Math.round(ptRow[4]))):null
+ const brkPct=Number.isFinite(ptRow?.[5])?(ptRow[5]>.3?Math.min(100,Math.round(ptRow[5]/60*100)):0):null
+ const brakeStrength=brkPct??recordedValue(5,'brake_pct')??(frameHud?.[4]==null?null:Boolean(frameHud[4]))
+ const pedalPosition=gasPct??recordedValue(4,'pedal_pct')??(frameHud?.[5]==null?null:Boolean(frameHud[5]))
+ hudVisuals.pedals(pedalPosition,brakeStrength,frameOpAccel)
+ if(nerdMode)driveVisuals?.update({gear:ptRow?.[2]??a.gear,speed:curSpd,torque:recordedValue(13,'torque_nm'),brake:brakeStrength,steer:frameHud?.[2],lat:recordedValue(10,'lat_g'),lon:recordedValue(11,'lon_g'),seconds:sec})
  for(const [,s] of sensors){
  const ptVal=ptRow?({rpm:ptRow[1],gear:ptRow[2],boost_bar:ptRow[3],pedal_pct:gasPct,brake_pct:brkPct,fuel_lph:ptRow[6],coolant_c:ptRow[7],oil_c:ptRow[8],dsg_c:ptRow[9],lat_g:ptRow[10],lon_g:ptRow[11],load_pct:ptRow[12],torque_nm:ptRow[13],intake_c:ptRow[14]}[s]):null
  const hasVal=ptVal!=null||(a[s]!=null&&b[s]!=null)
@@ -784,7 +795,7 @@ function studio(highlight){
  }
  instruments(sec/duration)
  }
- function seek(x){sec=Math.min(duration,Math.max(0,x));last=performance.now();sync(true)}
+ function seek(x){sec=Math.min(duration,Math.max(0,x));onHudSample(null,null,null);last=performance.now();sync(true)}
  function play(on){
  if(on&&sec>=duration)seek(0)
  playing=on;last=performance.now();$('#play').textContent=on?'일시 정지':'재생'
@@ -813,7 +824,7 @@ function studio(highlight){
  }
  document.addEventListener('keydown',keys)
  $('#pick').onchange=e=>{sel=+e.target.value;go(2)}
- clean=()=>{alive=false;hud.close();document.removeEventListener("keydown",keys);cancelAnimationFrame(frame);discardVideo(v);discardVideo(standby);cache.close();$('#studio').replaceChildren()}
+ clean=()=>{alive=false;hud.close();driveVisuals?.close();document.removeEventListener("keydown",keys);cancelAnimationFrame(frame);discardVideo(v);discardVideo(standby);cache.close();$('#studio').replaceChildren()}
  sync();void loadSpeedHud();frame=requestAnimationFrame(tick)
 }
 function dial(k,title,unit){
@@ -844,7 +855,9 @@ function cockpit(t,speedTrack,duration,nerdMode){
     </div>
    </div>
    </div>
-   <div id="replayDetails" class="rpGrid rpDetails" ${nerdMode?'':'hidden'}>
+   <div id="replayDetails" class="rpDetailsArea" ${nerdMode?'':'hidden'}>
+   ${replayVehicleMarkup()}
+   <div class="rpGrid rpDetails">
    <div class="glass rpCard"><h4>유체 온도</h4><div class="rpTempRow">${miniArc('coolant_c','냉각수')}${miniArc('oil_c','엔진오일')}${miniArc('dsg_c','미션오일')}</div></div>
    <div class="glass rpCard"><h4>엔진 · 과급</h4>
     <div class="rpMeterRow"><div class="split"><span>엔진 부하</span><b><span id="load_pct">—</span>%</b></div><div class="rpSegBar"><i id="bar-load" style="background:linear-gradient(90deg,#10b981,#f59e0b)"></i></div></div>
@@ -853,7 +866,7 @@ function cockpit(t,speedTrack,duration,nerdMode){
     <span class="rpIntakePill">흡기 <b><span id="intake_c">—</span>°C</b></span>
    </div>
     <div class="glass rpCard"><h4>DPF</h4><div class="rpSubBox dpf"><div class="rpDpfRing"><svg viewBox="0 0 66 66"><circle cx="33" cy="33" r="27" pathLength="100"/><circle id="arc-dpf" cx="33" cy="33" r="27" pathLength="100"/></svg><span id="dpf_pct">—</span></div><small style="color:var(--muted)">DPF 재생 후</small><b style="font-size:13px"><span id="dpf">—</span> km</b></div></div>
-  </div></div>`
+  </div></div></div>`
  }
  return `<div class="glass instruments"><div class="meters">${dial('speed','속도','km/h')}${dial('rpm','엔진','rpm')}<div class="gearRead">${read('gear',false)}${read('boost_bar',false)}</div></div>
  <div class="thermal"><label>${icon('thermometer')}유체 온도</label><div class="tempRow">${['coolant_c','oil_c','dsg_c'].map(k=>read(k,false)).join('')}</div></div>
