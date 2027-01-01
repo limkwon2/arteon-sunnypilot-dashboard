@@ -61,7 +61,8 @@ export function mountReplayHud(root) {
     },
     pedals(gas, brake, demand) {
       ui.gas.style.height = `${clamp(gas === true ? 100 : gas || 0, 100)}%`
-      ui.brake.style.height = `${clamp(brake === true ? 100 : brake || 0, 100)}%`
+      ui.brake.style.height = `${clamp(Number.isFinite(brake) ? brake : 0, 100)}%`
+      ui.brake.parentElement.classList.toggle('rpBrakeActive',brake===true)
       ui.opUp.style.height = `${clamp((demand ?? 0) / 3, 1) * 50}%`
       ui.opDown.style.height = `${clamp(-(demand ?? 0) / 3, 1) * 50}%`
     },
@@ -87,7 +88,7 @@ export function drivetrainState({gear, speed, torque, brake}) {
   const engaged = typeof gear === 'string' && /^(?:[DSMR]|[1-7])(?:\s*\d+)?$/i.test(gear.trim())
   return {
     traction: engaged && speed > 1 && Number.isFinite(torque) ? clamp(torque / 350, 1) : 0,
-    braking: brake === true ? .65 : Number.isFinite(brake) ? clamp(brake / 100, 1) : 0,
+    braking: Number.isFinite(brake) ? clamp(brake / 100, 1) : 0,
   }
 }
 
@@ -95,7 +96,7 @@ export function mountReplayVehicle(root) {
   const ui = Object.fromEntries([...root.querySelectorAll('[data-vehicle]')].map(el => [el.dataset.vehicle, el]))
   const side = ui.side.querySelector('canvas')
   const resources = new Set()
-  let disposed = false, renderer, observer, camera, sideCamera, scene, brakes, pulses, curves
+  let disposed = false, renderer, observer, camera, sideCamera, scene, wheels, drivetrain, shell, pulses, curves
   let sample = {}, lastDraw = -Infinity, sideDirty = true
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const keep = resource => { resources.add(resource); return resource }
@@ -120,17 +121,18 @@ export function mountReplayVehicle(root) {
       sideCamera.top = span
       sideCamera.bottom = -span
       sideCamera.updateProjectionMatrix()
-      for (const item of [...brakes, ...pulses]) item.visible = false
+      drivetrain.visible = false
+      for (const wheel of wheels) wheel.material.color.copy(wheel.original)
+      shell.opacity = .76
       renderer.setSize(sideWidth, sideHeight, false)
       renderer.render(scene, sideCamera)
       side.getContext('2d').drawImage(renderer.domElement, 0, 0, side.width, side.height)
+      shell.opacity = .22
+      drivetrain.visible = true
       sideDirty = false
     }
     const {traction, braking} = drivetrainState(sample)
-    for (const halo of brakes) {
-      halo.visible = braking > 0
-      halo.material.opacity = .36 + braking * .63
-    }
+    for (const wheel of wheels) wheel.material.color.copy(wheel.original).lerp(wheel.brakeColor,Math.sqrt(braking)*.79)
     for (const [index, pulse] of pulses.entries()) {
       pulse.visible = traction > 0
       const progress = reducedMotion.matches ? .7 : ((sample.seconds || 0) * (.55 + traction) + (index % 3) / 3) % 1
@@ -162,12 +164,24 @@ export function mountReplayVehicle(root) {
     renderer.domElement.setAttribute('aria-label', '아테온 전륜 구동 및 전체 제동 시각화')
     ui.drive.replaceChildren(renderer.domElement)
     scene = new THREE.Scene()
-    const shell = keep(new THREE.MeshStandardMaterial({color:0xb8cce3, transparent:true, opacity:.24, depthWrite:false, roughness:.49}))
+    shell = keep(new THREE.MeshStandardMaterial({color:0xb8cce3, transparent:true, opacity:.22, depthWrite:false, roughness:.49}))
+    const brakeColor=new THREE.Color(0xbf5149),wheelMats=new Map()
     for (const mesh of meshes) {
-      if (/MONTEVIDEO|tire|tyre|rim/i.test(mesh.name)) continue
+      let part=mesh
+      while(part!==model&&!/MONTEVIDEO|tire|tyre|wheel|rim/i.test(part.name))part=part.parent
+      if(part!==model){
+        const tint=material=>{
+          if(!material.color)return material
+          if(!wheelMats.has(material))wheelMats.set(material,{material:keep(material.clone()),original:material.color.clone(),brakeColor})
+          return wheelMats.get(material).material
+        }
+        mesh.material=Array.isArray(mesh.material)?mesh.material.map(tint):tint(mesh.material)
+        continue
+      }
       if (/^INT_|seat|interior/i.test(mesh.name)) { mesh.visible = false; continue }
       mesh.material = shell
     }
+    wheels=[...wheelMats.values()]
     scene.add(model, new THREE.HemisphereLight(0xe9f4ff, 0x637496, 2.8))
     const light = new THREE.DirectionalLight(0xffffff, 3)
     light.position.set(-4, 6, -3)
@@ -177,32 +191,22 @@ export function mountReplayVehicle(root) {
     motor.position.set(-.16,.48,-1.63)
     const gearbox = new THREE.Mesh(keep(new THREE.BoxGeometry(.44,.34,.44)), engine)
     gearbox.position.set(.46,.38,-1.50)
-    scene.add(motor, gearbox)
+    drivetrain=new THREE.Group();drivetrain.add(motor,gearbox);scene.add(drivetrain)
     const pathMaterial = keep(new THREE.MeshBasicMaterial({color:0x6687b5,transparent:true,opacity:.65}))
     const lightMaterial = keep(new THREE.MeshBasicMaterial({color:0x4fb6ff}))
     const pulseGeometry = keep(new THREE.SphereGeometry(.065,12,8))
-    const brakeGeometry = keep(new THREE.TorusGeometry(.31,.045,9,32))
-    const brakeMaterial = keep(new THREE.MeshBasicMaterial({color:0xfb654e,transparent:true,depthTest:false}))
     curves = [-1,1].map(sign => new THREE.CatmullRomCurve3([
       new THREE.Vector3(-.18,.72,-1.64), new THREE.Vector3(.46,.56,-1.50),
       new THREE.Vector3(.35*sign,.40,-1.44), new THREE.Vector3(.89*sign,.40,-1.42),
     ]))
     pulses = curves.flatMap(curve => {
-      scene.add(new THREE.Mesh(keep(new THREE.TubeGeometry(curve,24,.026,6,false)),pathMaterial))
+      drivetrain.add(new THREE.Mesh(keep(new THREE.TubeGeometry(curve,24,.026,6,false)),pathMaterial))
       return Array.from({length:3},()=>{
         const pulse = new THREE.Mesh(pulseGeometry,lightMaterial)
-        scene.add(pulse)
+        drivetrain.add(pulse)
         return pulse
       })
     })
-    brakes = [-1,1].flatMap(sign => [-1.42,1.42].map(axle => {
-      const ring = new THREE.Mesh(brakeGeometry,brakeMaterial)
-      ring.position.set(sign*.94,.36,axle)
-      ring.rotation.y = Math.PI/2
-      ring.renderOrder = 5
-      scene.add(ring)
-      return ring
-    }))
     camera = new THREE.OrthographicCamera(-3.2,3.2,1.8,-1.8,.1,50)
     camera.position.set(-5.6,4.2,-7)
     camera.lookAt(0,.44,0)

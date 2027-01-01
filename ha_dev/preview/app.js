@@ -1,6 +1,7 @@
 import {weather} from './weather.js?v=20261221-7'
 import {mountHUD} from './hud.js?v=20270102-replay2'
-import {mountReplayHud,mountReplayVehicle,replayHudMarkup,replayVehicleMarkup} from './replay-visuals.js?v=20270102-replay2'
+import {mountReplayHud,mountReplayVehicle,replayHudMarkup,replayVehicleMarkup} from './replay-visuals.js?v=20270102-carrot1'
+import {mountArteonCarrotReplay} from './arteon-carrot-replay.js?v=20270102-carrot2'
 import {buildReplayCamLookup} from './replay-speedcam.js?v=20261230-p2v6'
 import {segmentCache,timeCursor} from './replay-cache.js'
 import {renderParkCamHtml,mountParkCam} from './park-zoom.js?v=20261231-mod1'
@@ -533,6 +534,18 @@ function studio(highlight){
   return
  }
  const t=trips[sel]||trips[0],id=t.id.slice(0,8),m=idx[id]||{parts:[]},duration=t.duration_s||60
+ if(HA_DEV&&!LIVE_MODE){
+  const tripIndex=sel
+  $('#studio').innerHTML=heading('리플레이 스튜디오',selectTrip())+'<div class="rpCarrotShell"></div>'
+  let camera=null
+  fetchSpeedcamCfg().catch(()=>({})).then(cfg=>buildReplayCamLookup(t.route,Date.parse(t.started_at),cfg)).then(read=>{camera=read}).catch(()=>{})
+  const startAt=highlight&&m.jump?Math.max(0,(m.parts?.indexOf(m.jump[0])??0)*60+Number(m.jump[1]||0)):0
+  clean=mountArteonCarrotReplay($('#studio .rpCarrotShell'),{
+   trip:t,index:m,events:events[t.id],startAt,getCamera:sec=>camera?.(sec),getDpf:progress=>dpfSinceAt(t,tripIndex,progress),onBack:()=>go(1),
+  })
+  $('#pick').onchange=e=>{sel=+e.target.value;go(2)}
+  return
+ }
  const rawStart=Date.parse(t.started_at)
  const speedTrack=replaySpeedTrack(t.route,rawStart)
  let hudSpeedTrack=buildSpeedTrack([],2)

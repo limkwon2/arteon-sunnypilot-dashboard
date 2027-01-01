@@ -1,0 +1,607 @@
+// Drive replay: a full page of its own that plays the one drive whose play button was pressed in the trip list.
+// The order follows the Arteon replay screen (video + map, transport, instruments); colours, font and radii come
+// from the dashboard's --o-* tokens. Phones get a short list of values instead of dials.
+// Nerd mode (a switch, remembered in this browser) shows every recorded value instead.
+// Written for this project; contains no code from the Arteon or sunnypilot screens.
+const API='/api/carrot_ha/v1/replay/',POLL_MS=60000;
+const f=(v,d=0)=>v==null||!Number.isFinite(v)?'—':(+v.toFixed(d)||0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const clock=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+const hm=(t,timeZone)=>new Date(t).toLocaleTimeString('ko-KR',{timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}),dayOf=(t,timeZone)=>new Date(t).toLocaleDateString('sv-SE',{timeZone});
+// English text for the Korean source strings.
+export const EN={'리플레이':'Replay','주행 기록을 불러오는 중입니다.':'Loading replays.','주행 기록을 불러오지 못했습니다.':'Could not load replays.','주행':'Drive',
+'설정':'Set','기록 HUD':'Recorded HUD','오픈파일럿 요구 가감속 / 브레이크 / 가속 페달':'openpilot demand / brake / accelerator','주행 로그 기반 HUD 켜기 / 끄기':'Recorded HUD on / off','영상 전체 화면':'Full screen','재생 위치':'Position','−10초':'−10 s','+10초':'+10 s','재생':'Play','일시 정지':'Pause','재생 배속':'Speed','배':'×','속도':'Speed','배터리 출력':'Battery power','배터리 사용':'Battery use','회생 충전':'Regeneration','기어':'Gear','고전압 배터리':'HV battery','주행 속도':'Speed','최고':'Max','속도 그래프에서 재생 위치 선택':'Choose a position on the speed chart','횡 G':'Lateral','종 G':'Longitudinal',
+'배터리 온도':'Battery temperature','셀 최저':'Cell min','대표':'Pack','셀 최고':'Cell max','구동 · 전력':'Drive · power','공조·보조 전력':'Climate and auxiliary','외기 온도':'Outside','전비 · 잔량':'Efficiency · charge','남은 배터리':'Battery left','셀 전압 차':'Cell spread','회생':'Regen','페달':'Pedals','가속':'Accel.','브레이크':'Brake',
+'주행 기록으로 돌아가기':'Back to trips','주행 이벤트':'Drive events','닫기':'Close','선택하면 2초 전부터 재생합니다.':'Plays from 2 seconds before the event.','전체':'All','오픈파일럿':'openpilot','차선':'Lane','알림':'Alerts','배터리 잔량':'Charge','공조·보조':'Climate','이벤트':'Events','개':'','오픈파일럿 켜짐':'openpilot on','오픈파일럿 꺼짐':'openpilot off','차선 변경 왼쪽':'Lane change left','차선 변경 오른쪽':'Lane change right','차선 변경':'Lane change',
+'위치 기록이 없습니다.':'No location record.','두 손가락으로 지도를 움직이세요':'Use two fingers to move the map','영상을 불러오지 못했습니다.':'Could not load the video.','주행 카메라':'Road camera','구간':'Zone','분':'min','이 주행의 리플레이가 아직 없습니다.':'No replay for this drive yet.','콤마가 HA에 연결되면 자동으로 전송됩니다.':'It is sent automatically when the comma is connected to HA.','자동 전송이 꺼져 있습니다. HA에서 ‘주행 리플레이 자동 전송’을 켜 주세요.':'Automatic transfer is off. Turn on the replay transfer switch in HA.','이 주행은 {n}분이 아직 도착하지 않아 건너뜁니다.':'{n} min of this drive have not arrived yet and are skipped.','지금 쓸 수 있는 범위':'Available now','영상 불러오는 중':'Loading video','주행 데이터 불러오는 중':'Loading drive data',
+'너드 모드':'Nerd mode','이 구간에는 상세 신호 기록이 없습니다.':'No detailed signals were recorded for this part.','모터 토크':'Motor torque','횡 G · 종 G':'Lateral · longitudinal G','가속 페달':'Accelerator','브레이크 페달':'Brake pedal','바퀴 속도':'Wheel speed','앞 왼쪽 속도':'Front left','앞 오른쪽 속도':'Front right','뒤 왼쪽 속도':'Rear left','뒤 오른쪽 속도':'Rear right','조향 · 차체':'Steering · body','핸들 회전 속도':'Steering rate','운전자 조향 토크':'Driver torque','회전율 (yaw)':'Yaw rate','횡가속도 (차체)':'Lateral accel.','종가속도':'Forward accel.','경사 포함':'with slope','추정 차량 무게':'Estimated mass','도로 경사':'Road slope','작동':'Active','대기':'Ready','배터리 · 전력':'Battery · power','BMS 내부 SOC':'BMS SOC','BMS 잔여 에너지':'BMS energy','BMS 최대 에너지':'BMS max energy','배터리 전류':'Battery current','방전 한계':'Discharge limit','충전 한계':'Charge limit','전비 (10초)':'Efficiency (10 s)','온도 · 냉각 · 절연':'Temperature · cooling · insulation','배터리 대표 온도':'Pack temperature','셀 최고 온도':'Cell max','셀 최저 온도':'Cell min','냉각수 목표 온도':'Coolant target','냉각수 리턴 온도':'Coolant return','확인 전':'unverified','냉각 펌프 1':'Coolant pump 1','냉각 펌프 2':'Coolant pump 2','절연 저항':'Insulation','셀 밸런싱':'Cell balancing','코드':'Code','핸들':'Steering','ABS 개입':'ABS active','TCS 개입':'TCS active','ESC 개입':'ESC active','출력 제한':'Power limited','왼쪽':'left','오른쪽':'right','제동':'brake','차체 · 자세':'Body','바퀴 · 구동 · 배터리':'Wheels · drive unit · battery','출력':'Power','배터리':'Battery','냉각수':'Coolant','외기':'Outside','목표':'Target','리턴':'Return','꺼짐':'Off','준비 중':'Starting','기록 없음':'not recorded','앞 왼쪽':'Front left','앞 오른쪽':'Front right','뒤 왼쪽':'Rear left','뒤 오른쪽':'Rear right','차체를 투명하게 한 배터리와 뒤쪽 모터':'See-through car with its wheels, battery and rear motor'};
+const I={prev:'<path d="m14.5 6-6 6 6 6"/>',next:'<path d="m9.5 6 6 6-6 6"/>',cal:'<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',full:'<path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15"/>',list:'<path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/>',x:'<path d="m6.5 6.5 11 11m0-11-11 11"/>'};
+const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
+
+// Turn signal and blind spot, drawn for the left side; the right side is mirrored.
+const car=(x,y)=>`<path fill-rule="evenodd" d="M${x+5} ${y}h4a5 5 0 0 1 5 5v14a4 4 0 0 1-4 4h-6a4 4 0 0 1-4-4v-14a5 5 0 0 1 5-5zM${x+4.4} ${y+5}h5.2a1.6 1.6 0 0 1 1.6 1.7l-.3 2a1.2 1.2 0 0 1-1.2 1h-5.4a1.2 1.2 0 0 1-1.2-1l-.3-2a1.6 1.6 0 0 1 1.6-1.7zM${x+4.3} ${y+16}h5.4a1.2 1.2 0 0 1 1.2 1.2v1.3a1.2 1.2 0 0 1-1.2 1.2h-5.4a1.2 1.2 0 0 1-1.2-1.2v-1.3a1.2 1.2 0 0 1 1.2-1.2z"/>`;
+const side=k=>`<div class="side ${k}"><svg class="sig" viewBox="0 0 50 50"><path d="M4.4 22.6 20.6 7.2c2.2-2 5.4-.6 5.4 2.4V16h15.5a4.5 4.5 0 0 1 4.5 4.5v9a4.5 4.5 0 0 1-4.5 4.5H26v6.4c0 3-3.2 4.4-5.4 2.4L4.4 27.4a3.3 3.3 0 0 1 0-4.8z"/></svg><svg class="bsd" viewBox="0 0 50 54">${car(33,2)}${car(3,29)}<path class="w" d="M26 24a9 9 0 0 0 9 9M20 24a15 15 0 0 0 15 15"/></svg></div>`;
+
+// Phones: only what is worth reading below the video, without dials.
+const PHONE=q=>`${q}{.m{display:grid}.wrap .inst{display:block;margin:16px 0 0;padding:0;border:0}.inst .meters,.inst .g,.wrap .four{display:none}#tr{height:60px;margin:6px 0 4px}}`;
+const CSS=`
+:host{display:block;container-type:inline-size;color:var(--o-ink);font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}button,select{font:inherit;color:inherit}svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--o-accent);outline-offset:2px}
+.wrap{max-width:1280px;margin:auto;padding:0 max(20px,env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}[hidden]{display:none!important}.st{margin:0 0 14px;font-size:12.5px;color:var(--o-muted)}
+.top{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:40px minmax(0,1fr) 40px;align-items:center;gap:8px;margin:0 -6px 14px;padding:calc(10px + env(safe-area-inset-top)) 0 10px;background:var(--o-bg);text-align:center}.top .b.ic{width:40px;height:40px;background:none}.top .b.ic svg{width:22px;height:22px}.top h2{margin:0;overflow:hidden;font-size:17px;font-weight:700;letter-spacing:-.02em;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}.top p{margin:1px 0 0;overflow:hidden;color:var(--o-muted);font-size:12.5px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap}
+.r{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.sb{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.b,select{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border:0;border-radius:999px;background:color-mix(in srgb,var(--o-ink) 7%,transparent);font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}.b:hover:not(:disabled){background:color-mix(in srgb,var(--o-ink) 12%,transparent)}.b.ic{padding:0;width:38px;justify-content:center}.b:disabled{opacity:.35;cursor:default}.b.main{background:var(--o-ink);color:var(--o-bg);min-width:92px;justify-content:center}.b.on{background:color-mix(in srgb,var(--o-accent) 14%,transparent);color:var(--o-accent)}
+select{appearance:none;padding-right:34px;max-width:100%;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b919a' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;background-size:16px}select option{background:var(--o-surface-2);color:var(--o-ink)}
+.cols{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(0,1fr);gap:14px}
+.view{position:relative;border-radius:var(--o-r);overflow:hidden;background:#050607;aspect-ratio:1344/760;color:#f4f6f8;cursor:pointer}
+.pic{position:absolute;inset:0;margin:auto;aspect-ratio:1344/760;max-width:100%;max-height:100%}.view:fullscreen{border-radius:0;aspect-ratio:auto}.view:fullscreen .pic{width:min(100vw,calc(100vh*1344/760));height:auto}
+.view video,.view canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}.view video{opacity:0}.view video.on{opacity:1}.view canvas{pointer-events:none}
+.hud{border-radius:inherit}.shade{position:absolute;inset:0 0 auto;height:38%;background:linear-gradient(180deg,rgba(0,0,0,.55),transparent);pointer-events:none}.hud{pointer-events:none}.view.nohud .hud{display:none}
+.set{position:absolute;left:14px;top:14px;min-width:66px;padding:7px 10px 8px;border-radius:var(--o-r-sm);background:rgba(18,20,24,.6);backdrop-filter:blur(12px);text-align:center}.set small{display:block;font-size:11px;font-weight:600;opacity:.75}.set b{font-size:23px;font-weight:700;letter-spacing:-.03em}.set.on small{color:#7fb0ff;opacity:1}
+.spd{position:absolute;left:50%;top:10px;transform:translateX(-50%);text-align:center;text-shadow:0 1px 8px rgba(0,0,0,.6)}.spd b{display:block;font-size:54px;line-height:1;font-weight:700;letter-spacing:-.04em}.spd span{font-size:12.5px;font-weight:600;opacity:.78}
+.side{position:absolute;left:50%;top:49px;width:42px;height:42px;margin-left:-21px;transform:translateX(-80px)}.side.right{transform:translateX(80px) scaleX(-1)}.side svg{position:absolute;inset:0;width:100%;height:100%;stroke:none;opacity:0}.side .sig{fill:#1fe06f;filter:drop-shadow(0 0 7px rgba(31,224,111,.75))}.side .bsd{transform:translateX(-50px);fill:#ff7a1a;filter:drop-shadow(0 0 7px rgba(255,122,26,.75))}.side .w{fill:none;stroke:#ff7a1a;stroke-width:3.4}
+.edge{position:absolute;inset:0;border:var(--edge,6px) solid #2f7bff;border-radius:inherit;opacity:0;transition:opacity .2s}.edge.on{opacity:1}.edge.half{opacity:.5}
+.sign{position:absolute;right:16px;top:14px;display:none;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:650;text-shadow:0 1px 4px #000}.sign.on{display:flex}.sign b{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#111;border:5px solid #e5383b;font-size:19px;font-weight:750;text-shadow:none}
+.ped{position:absolute;right:12px;bottom:12px;display:flex;gap:9px;padding:9px 11px;border-radius:var(--o-r-sm);background:rgba(18,20,24,.6);backdrop-filter:blur(12px)}.ped div{display:grid;justify-items:center;gap:4px;font-size:10px;font-weight:650}.ped span{position:relative;width:8px;height:46px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}.ped i{position:absolute;left:0;right:0;bottom:0}
+.view .alert{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);max-width:52%;padding:9px 16px;border-radius:var(--o-r-sm);background:rgba(18,20,24,.8);text-align:center;font-size:14px;font-weight:650;display:none;pointer-events:none}.view .alert.on{display:block}.view .alert small{display:block;font-size:12px;font-weight:500;opacity:.75}
+.load{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity .2s}.load.on,.load.data{opacity:1;transition-delay:.35s}.load::before{content:attr(data-text);padding:8px 14px;border-radius:999px;background:rgba(18,20,24,.8);font-size:12.5px;font-weight:600;white-space:nowrap}.load::after{content:'';position:absolute;inset:auto 0 0;height:3px;background:var(--o-accent)}
+.map{position:relative;isolation:isolate;border-radius:var(--o-r);overflow:hidden;min-height:180px;background:color-mix(in srgb,var(--o-ink) 4%,var(--o-bg)) linear-gradient(var(--o-line) 1px,transparent 1px) 0 0/44px 44px;font:inherit}.map .leaflet-tile-pane{filter:var(--o-map-filter)}.hint{position:absolute;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.45);color:#fff;font-size:14px;font-weight:650;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}.hint.show{opacity:1}.map .leaflet-control-attribution{background:color-mix(in srgb,var(--o-surface-2) 80%,transparent);color:var(--o-muted);font-size:10px;margin:0 12px 6px 0!important;border-radius:6px}.map .leaflet-control-attribution a{color:inherit}.map .leaflet-container{position:absolute;inset:0;background:none;font:inherit}.map .none{position:absolute;inset:0;display:grid;place-items:center;z-index:500}.map small{position:absolute;right:12px;bottom:10px;z-index:500;font-size:11px;color:var(--o-faint);pointer-events:none}.map .leaflet-bar{border:0;box-shadow:none}.map .leaflet-bar a{background:var(--o-surface-2);color:var(--o-ink);border-color:var(--o-line)}
+.ctl{margin-top:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}#seek{min-width:0}#now{font-size:17px;font-weight:700;letter-spacing:-.01em}#clip{font-size:12.5px;color:var(--o-muted)}#clip::before{content:attr(data-l)}
+#seek{appearance:none;width:100%;height:22px;margin:0;background:none;cursor:pointer;--p:0%}#seek::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:linear-gradient(90deg,var(--o-accent) var(--p),color-mix(in srgb,var(--o-ink) 10%,transparent) var(--p))}#seek::-webkit-slider-thumb{appearance:none;width:18px;height:18px;margin-top:-5px;border-radius:50%;background:var(--o-ink);border:3px solid var(--o-bg);box-shadow:0 0 0 1px var(--o-line-2)}#seek::-moz-range-track{height:8px;border-radius:8px;background:color-mix(in srgb,var(--o-ink) 10%,transparent)}#seek::-moz-range-progress{height:8px;border-radius:8px;background:var(--o-accent)}
+.inst{display:grid;grid-template-columns:1.5fr 1.18fr .8fr;align-items:center;gap:30px;margin-top:24px;padding:24px 0;border-top:1px solid var(--o-line)}
+.meters{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dial{position:relative;width:158px;height:174px;flex:none}.dial svg{position:absolute;inset:0;width:158px;height:158px;stroke-width:12}.dial path{fill:none}.rail{stroke:color-mix(in srgb,var(--o-ink) 9%,transparent)}path.val{fill:var(--o-accent)!important;stroke:none}path.val.back{fill:var(--o-green)!important}circle.val{stroke:var(--o-accent);transition:stroke .3s}circle.low{stroke:var(--o-amber)}circle.crit{stroke:var(--o-red)}.dial .lim{stroke:color-mix(in srgb,var(--o-ink) 42%,transparent);stroke-width:2;stroke-linecap:butt;stroke-dasharray:3.5 4.5}.mid u{position:absolute;top:0;height:100%;width:0;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--o-ink) 42%,transparent) 0 4px,transparent 4px 8px) center/100% 1.5px no-repeat var(--o-bg)}.mid .lo{left:0}.mid .hi{right:0}.zero{stroke:var(--o-ink);stroke-width:2.4;stroke-linecap:butt}.dial text{font-size:11px;font-weight:600;fill:var(--o-faint);stroke:none;text-anchor:middle}
+.dial .n{font-size:35px;font-weight:700;fill:var(--o-ink)}.regen .n{fill:var(--o-green)}.dial .u{font-size:13.5px;fill:var(--o-muted)}.dial label{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:12px;font-weight:600;color:var(--o-muted)}
+.dt small{display:block;font-size:12.5px;font-weight:600;color:var(--o-muted);margin-bottom:3px;white-space:nowrap}.dt strong{font-size:23px;font-weight:650;letter-spacing:-.03em;white-space:nowrap}.dt strong em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--o-muted);letter-spacing:0;margin-left:2px}.dt+.dt{margin-top:14px}.dt strong{font-variant-numeric:tabular-nums}.dt span{position:relative}.dt .neg::before{content:'−';position:absolute;right:100%}
+h3{margin:0;font-size:14px;font-weight:700}.mut{font-size:12px;color:var(--o-muted)}
+#tr{position:relative;height:82px;margin:10px 0 6px;cursor:pointer;touch-action:none}#tr svg{width:100%;height:100%;stroke-width:1.8;stroke-linecap:butt}#tr polygon{fill:color-mix(in srgb,var(--o-accent) 14%,transparent);stroke:none}#tr polyline{stroke:var(--o-accent);vector-effect:non-scaling-stroke}#tr i{position:absolute;top:-3px;bottom:0;width:2px;margin-left:-1px;border-radius:2px;background:var(--o-ink)}
+.g{display:flex;align-items:center;justify-content:center;gap:28px}.scope{position:relative;width:104px;height:104px;flex:none;border-radius:50%;border:1px solid var(--o-line-2);background:radial-gradient(circle,transparent 24px,var(--o-line-2) 24.5px,transparent 25.5px),linear-gradient(transparent 49.5%,var(--o-line) 49.5% 50.5%,transparent 50.5%),linear-gradient(90deg,transparent 49.5%,var(--o-line) 49.5% 50.5%,transparent 50.5%)}.scope i{position:absolute;left:calc(50% - 6px);top:calc(50% - 6px);width:12px;height:12px;border-radius:50%;background:var(--o-accent)}
+.four{display:grid;grid-template-columns:1.15fr 1fr 1.15fr .72fr;border-top:1px solid var(--o-line);padding-top:22px}.c{display:flex;flex-direction:column;gap:14px;min-width:0;padding:0 22px;border-left:1px solid var(--o-line)}.c:first-child{padding-left:0;border:0}.c:last-child{padding-right:0}
+.tp{display:flex;align-items:center;justify-content:center;gap:34px;margin:auto 0}.tp .ma{width:116px;flex:none}.tp>div:last-child,.g>div:last-child{min-width:76px}.ma{position:relative;text-align:center}.ma svg{width:100%;max-width:116px;height:auto;aspect-ratio:1;stroke-width:13;display:block;margin:auto}.ma path.val{fill:var(--c)!important}.ma text,.ring text{font-weight:700;fill:var(--o-ink);stroke:none;text-anchor:middle}.ma text{font-size:34px}.ring text{font-size:14px}.ma span{display:block;font-size:12px;color:var(--o-muted);margin-top:-6px}
+.bar{height:8px;border-radius:8px;background:color-mix(in srgb,var(--o-ink) 9%,transparent);overflow:hidden}.bar i{display:block;height:100%;width:0;border-radius:8px;background:var(--o-accent)}.mid{position:relative}.mid::after{content:'';position:absolute;left:calc(50% - 1px);top:0;width:2px;height:100%;background:var(--o-ink)}.mid i{position:absolute;top:0;left:50%;border-radius:0 8px 8px 0}.mid i.back{border-radius:8px 0 0 8px;background:var(--o-green)}.mr{display:grid;gap:7px;font-size:13px;color:var(--o-muted)}.mr b{color:var(--o-ink);font-weight:650}
+.es{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;margin:auto 0;align-items:center}.es .dt{display:grid;gap:7px}.es .dt small{margin:0}.ring{display:grid;justify-items:center;gap:5px;font-size:12px;color:var(--o-muted);text-align:center}.ring small{font-size:12.5px;font-weight:600;white-space:nowrap}.ring b{color:var(--o-ink)}.ring div{position:relative;width:70px;height:70px}.ring svg{width:70px;height:70px;stroke-width:7}
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:auto 0;text-align:center;font-size:12px;color:var(--o-muted)}.pc b{display:block;color:var(--o-ink);font-size:13.5px}.pc span{display:flex;align-items:flex-end;width:16px;height:68px;margin:7px auto;border-radius:8px;background:color-mix(in srgb,var(--o-ink) 9%,transparent);overflow:hidden}.pc i{display:block;width:100%;height:0;border-radius:8px;background:var(--o-accent)}#brkB{background:var(--o-red)}
+.none{padding:26px;font-size:13px;color:var(--o-muted)}
+dialog{width:min(460px,calc(100vw - 28px));max-height:min(640px,84vh);padding:22px;border:0;border-radius:var(--o-r);background:var(--o-surface-2);color:var(--o-ink);overflow:hidden}dialog[open]{display:flex;flex-direction:column;gap:14px}dialog::backdrop{background:rgba(0,0,0,.45)}dialog h2{margin:0;font-size:17px}.evl{overflow-y:auto;scrollbar-width:thin}
+.ev{display:grid;grid-template-columns:8px 58px 1fr;align-items:center;gap:10px;width:100%;padding:11px 8px;border:0;border-radius:10px;background:none;text-align:left;font-size:14px;cursor:pointer}.ev:hover{background:color-mix(in srgb,var(--o-ink) 6%,transparent)}.ev i{width:8px;height:8px;border-radius:50%;background:var(--o-accent)}.ev.lane i{background:var(--o-green)}.ev.alert i{background:var(--o-amber)}.ev em{font-style:normal;color:var(--o-muted)}
+.m{display:none}.m .dt+.dt{margin:0}.m1{grid-template-columns:1fr 1fr;gap:28px;margin-top:18px}.m1 .dt strong{font-size:32px;line-height:1.15}.m1 .dt strong em{font-size:13px}.m1 .bar{margin-top:8px}.m2{grid-template-columns:repeat(4,auto);justify-content:space-between;gap:12px;margin-top:18px}.m2 .dt{min-width:66px}.m2 .dt small{font-size:12px}.m2 .dt strong{font-size:18px}.m2 .dt strong em{font-size:11px}.dt .low{color:var(--o-amber)}.dt .crit{color:var(--o-red)}
+${PHONE('@container (max-width:620px)')}${PHONE('@media (max-height:500px) and (pointer:coarse)')}
+@container (max-width:1120px){.inst{grid-template-columns:1.35fr 1fr;gap:22px}.g{grid-column:2;grid-row:1}.tb{grid-column:1/-1}.four{grid-template-columns:1fr 1fr;row-gap:26px}.c:nth-child(3){padding-left:0;border:0}.c:nth-child(2){padding-right:0}}
+@container (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}.map{height:180px}}
+@container (max-width:620px){.wrap{padding-bottom:calc(20px + env(safe-area-inset-bottom))}.cols{gap:10px}.view,.map{border-radius:16px}.map{height:145px;min-height:145px}.spd b{font-size:36px}.spd span{font-size:11px}.side{top:35px;width:27px;height:27px;margin-left:-13.5px;transform:translateX(-52px)}.side.right{transform:translateX(52px) scaleX(-1)}.side .bsd{transform:translateX(-33px)}.set{left:9px;top:9px;min-width:54px;padding:5px 8px}.set b{font-size:18px}.sign{right:10px;top:9px}.sign b{width:38px;height:38px;border-width:4px;font-size:15px}.ped{right:8px;bottom:8px;padding:6px 8px;gap:7px}.ped span{height:32px}.view .alert{bottom:12px;max-width:48%;padding:7px 12px;font-size:12px}
+ .ctl .b:not(.ic),.ctl select{padding-inline:clamp(6px,calc(10cqw - 29px),10px)}.ctl select{padding-right:clamp(24px,calc(12cqw - 17px),30px);background-position:right clamp(6px,calc(10cqw - 27px),11px) center}.b.main{min-width:clamp(54px,calc(40cqw - 82px),74px)}#clip::before{display:none}#ev span b{display:none}.ctl .sb{gap:6px;flex-wrap:nowrap}.ctl .sb .r{flex-wrap:nowrap}.inst{grid-template-columns:minmax(0,1fr)}.g{grid-column:1;grid-row:auto}.meters{flex-wrap:wrap;justify-content:space-around}.meters .rd{display:flex;gap:44px}.meters .rd .dt{margin:0}.four{grid-template-columns:minmax(0,1fr)}.c,.c:nth-child(n){padding:0;border:0}.c+.c{border-top:1px solid var(--o-line);padding-top:20px}}
+`;
+
+// Gauges. The power gauge has 0 at 12 o'clock: use fills to the right, regeneration to the left.
+// Power gauge ends = 100% of the 150 kW (204 PS) car, as battery power: full pedal stops at 155 kW and the hardest regeneration at 111 kW while the battery allowed more.
+const PMAX=155,RMAX=111,SMAX=170,TMAX=310,GA=135; // the car stops at 160 km/h (164 on the cluster)
+const arc=(a,b)=>{const p=d=>{const t=(d-90)*Math.PI/180;return (88+73*Math.cos(t)).toFixed(2)+' '+(88+73*Math.sin(t)).toFixed(2)};return `M${p(a)}A73 73 0 ${Math.abs(b-a)>180?1:0} ${b>a?1:0} ${p(b)}`};
+const CAP=4.7; // degrees covered by the rounded tip
+const fill=(from,deg,round)=>{const n=Math.abs(deg),s=Math.sign(deg);if(n<.05)return '';
+  const p=(d,R)=>{const t=(d-90)*Math.PI/180;return (88+R*Math.cos(t)).toFixed(2)+' '+(88+R*Math.sin(t)).toFixed(2)},tip=n>CAP,e=from+deg-(tip?s*CAP:0),L=Math.abs(e-from)>180?1:0,w=s>0?1:0;
+  return `M${p(from,79)}A79 79 0 ${L} ${w} ${p(e,79)}${tip?`A6 6 0 0 ${w} `:'L'}${p(e,67)}A67 67 0 ${L} ${1-w} ${p(from,67)}${round?`A6 6 0 0 ${w} ${p(from,79)}`:''}Z`};
+const full=x=>x==null?'':fill(-GA,270*Math.min(1,Math.max(0,x)),true);
+const dt=(l,i,u)=>`<div class="dt">${l&&`<small>${l}</small>`}<strong><span id="${i}">—</span> <em id="${i}U">${u}</em></strong></div>`;
+const mini=(l,i)=>`<div class="ma"><svg viewBox="0 0 176 176"><path class="rail" d="${arc(-GA,GA)}"/><path class="val" id="${i}A"/><text id="${i}" x="88" y="100.2">—</text></svg><span>${l}</span></div>`;
+
+// What the driver was told, from the log rows of one minute. carrot reports the wrong side for one frame when a lane
+// change starts, so anything shorter than .2 s is left out; the rest stays readable for at least 2 s.
+export const alerts=H=>{const A=[];let a=null;for(const [t,...x] of H){const m=x[16],text=m?.alertText1||'',more=m?.alertText2||'',key=text+'|'+more;if(a?.key===key)a.to=t+.05;else{a=text?{from:t,to:t+.05,text,more,key}:null;if(a)A.push(a)}}
+  const B=A.filter(a=>a.to-a.from>=.2);B.forEach((a,i)=>{a.to=Math.min(Math.max(a.to,a.from+2),B[i+1]?.from??1e9)});return B};
+
+// Acceleration openpilot asks for, -1 to 1. 90% of it is within 0.25 m/s2, so full scale is 1.2.
+export const demand=r=>r?.[7]&&typeof r[8]==='number'?Math.max(-1,Math.min(1,r[8]/1.2)):0;
+// Path colour for a planned acceleration: blue, amber from -0.2 m/s2, red at -1. The first step is short: blue and amber mix to the grey of an inactive openpilot.
+export const brakeTint=a=>{const S=[[-.17,47,123,255],[-.2,255,173,31],[-1,255,77,79]];if(!(a<S[0][0]))return S[0].slice(1);const i=a>S[1][0]?0:1,[p,q]=[S[i],S[i+1]],k=Math.min(1,(p[0]-a)/(p[0]-q[0]));return [1,2,3].map(n=>Math.round(p[n]+(q[n]-p[n])*k))};
+// Planned accelerations belong to the first points of the path, one each; the last one holds beyond. Returns its value at 33 heights, bottom first.
+export function brakeAhead(r,pr,h,top){
+  const A=r[7]&&r[17]?.accel,l=r[13],P=[];if(!A?.length||!(Math.min(...A)<-.17))return null;
+  for(let i=0;i*3+2<l.length;i++){const q=pr.at(l[i*3]/100,l[i*3+1]/100,l[i*3+2]/100+pr.H),k=q&&(h-q[1])/(h-top);if(q&&k>(P.at(-1)?.[0]??-1e9))P.push([k,A[Math.min(i,A.length-1)]])}
+  return P.length?Array.from({length:33},(_,n)=>{const k=n/32;let j=P.findIndex(p=>p[0]>=k);if(j<0)return P.at(-1)[1];if(!j)return P[0][1];const [a,b]=[P[j-1],P[j]];return a[1]+(b[1]-a[1])*(k-a[0])/(b[0]-a[0])}):null;
+}
+// Vehicles ahead in the lanes beside us, one entry per radar track. meta.side rows are [side, id, distance, left, relative m/s].
+// Standing objects are left out, short gaps are bridged and brief detections dropped, so the numbers do not flicker; .spot is where its label was last drawn.
+export const sideCars=H=>{const T=new Map(),out=[];
+  for(const r of H)for(const [,id,d,y,v] of r[17]?.side||[]){const k=r[1]+v*3.6;if(!(k>=5)||d<3||d>60)continue;let a=T.get(id);if(!a||r[0]-a.at(-1)[0]>.8){a=[];T.set(id,a);out.push(a)}a.push([r[0],d,y,k])}
+  return out.filter(a=>a.at(-1)[0]-a[0][0]>=.5).map(a=>a.map((p,i)=>{const n=a.slice(Math.max(0,i-5),i+6),m=k=>n.reduce((x,q)=>x+q[k],0)/n.length;return [p[0],p[1],m(2),m(3)]}))};
+const sideAt=(a,t)=>{const from=a[0][0],to=a.at(-1)[0];if(t<from||t>to)return null;let i=0,j=a.length-1;while(i<j){const m=(i+j+1)>>1;a[m][0]<=t?i=m:j=m-1}
+  const p=a[i],n=a[i+1]||p,k=n===p?0:(t-p[0])/(n[0]-p[0]),x=q=>p[q]+(n[q]-p[q])*k;return {car:a,d:x(1),y:x(2),kph:x(3),alpha:Math.min(1,(t-from)/.2,(to-t)/.25)}};
+
+// Road camera of this comma (os04c10): 1344x760, focal 1141.5 px. Points are [x forward, y right, z down] metres.
+const FX=1141.5/1344,FY=1141.5/760;
+function projector(cal,w,h){
+  const [r,p,y,H]=cal,cr=Math.cos(r),sr=Math.sin(r),cp=Math.cos(p),sp=Math.sin(p),cy=Math.cos(y),sy=Math.sin(y);
+  const R=[cy*cp,cy*sp*sr-sy*cr,cy*sp*cr+sy*sr,sy*cp,sy*sp*sr+cy*cr,sy*sp*cr-cy*sr,-sp,cp*sr,cp*cr];
+  const at=(X,Y,Z)=>{const d=R[0]*X+R[1]*Y+R[2]*Z;if(d<.5)return null;return [w*(.5+FX*(R[3]*X+R[4]*Y+R[5]*Z)/d),h*(.5+FY*(R[6]*X+R[7]*Y+R[8]*Z)/d)]};
+  return {at,H};
+}
+function band(ctx,pr,line,half,dz,maxX,fill){
+  const L=[],R=[];let px=null;
+  const add=(x,y,z)=>{const a=pr.at(x,y-half,z+dz),b=pr.at(x,y+half,z+dz);if(a&&b){L.push(a);R.push(b)}};
+  for(let i=0;i<line.length;i+=3){
+    let x=line[i]/100,y=line[i+1]/100,z=line[i+2]/100;
+    if(px&&px[0]<2.5&&x>2.5){const k=(2.5-px[0])/(x-px[0]);add(2.5,px[1]+(y-px[1])*k,px[2]+(z-px[2])*k)}
+    if(px&&x>maxX){const k=(maxX-px[0])/(x-px[0]);if(k>0)add(maxX,px[1]+(y-px[1])*k,px[2]+(z-px[2])*k);break}
+    if(x>=2.5)add(x,y,z);px=[x,y,z];
+  }
+  if(L.length<2)return;
+  ctx.beginPath();L.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));R.reverse().forEach(p=>ctx.lineTo(...p));ctx.closePath();ctx.fillStyle=fill;ctx.fill();
+}
+
+const ASSETS=new URL('./carrot-assets/',import.meta.url).href;
+function leaflet(){ // the loader the dashboard maps share
+  window.__carrotLeaflet||=new Promise((resolve,reject)=>{const x=document.createElement('script');x.src=ASSETS+'leaflet.js';x.onload=()=>resolve(window.L.noConflict());x.onerror=()=>{window.__carrotLeaflet=null;reject(Error('leaflet'))};document.head.append(x)});
+  return window.__carrotLeaflet;
+}
+
+export class CarrotReplay extends HTMLElement{
+  constructor(){super();this.attachShadow({mode:'open'});this.cache=new Map();this.sec=0;this.playing=false;this.rate=1;this.hud=true;this.minute=-1;this.addEventListener('keydown',e=>this.onKey(e))}
+  $(s){return this.shadowRoot.querySelector(s)}
+  t(s){return this.lang==='en'?EN[s]??s:s}
+  get hass(){return this.card?._hass}
+  get zone(){return this.hass?.config?.time_zone||'Asia/Seoul'}
+  // card: the dashboard; its current connection is used for every request.
+  // drive: {start,end,title,detail} of the one drive this page shows. It plays as soon as it is here.
+  setup(card,lang,entry,drive){this.card=card;this.lang=lang;this.entry=entry;this.wanted=drive;this.build();this.$('.top h2').textContent=drive.title;this.$('.top p').textContent=drive.detail}
+  connectedCallback(){this.live=true;this.timer=setInterval(()=>{if(!document.hidden)this.poll()},POLL_MS);this.loop();this.start()}
+  disconnectedCallback(){this.live=false;this.pause();cancelAnimationFrame(this.raf);clearInterval(this.timer)}
+  destroy(){this.pause();this.v?.forEach(v=>{v.removeAttribute('src');v.load()});this.map?.remove();this.map=null;this.ro?.disconnect();this.forget();this.remove()}
+  async get(path,signal){const r=await this.hass.fetchWithAuth(API+encodeURIComponent(this.entry)+'/'+path,{signal,cache:path.endsWith('/pt.json.gz')?'no-cache':'default'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
+  async start(){
+    try{this.receive(await this.get('index'))}catch{this.empty(this.t('주행 기록을 불러오지 못했습니다.'));return}
+    await this.open(this.wanted);if(this.live&&this.trip&&!this.playing)this.toggle();
+  }
+  receive(x){this.index=x;this.stamp=x.segments.length+'/'+x.segments.at(-1)?.[0]}
+  status(){const e=this.$('.st'),gap=this.trip?this.missing():0;e.hidden=!gap;e.textContent=gap?this.t('이 주행은 {n}분이 아직 도착하지 않아 건너뜁니다.').replace('{n}',f(gap)):''}
+  reason(text){return text+' '+this.t(this.index?.enabled?'콤마가 HA에 연결되면 자동으로 전송됩니다.':'자동 전송이 꺼져 있습니다. HA에서 ‘주행 리플레이 자동 전송’을 켜 주세요.')}
+  empty(text){this.pause();this.trip=null;this.status();this.$('#body').hidden=true;const e=this.$('#none');e.hidden=false;e.textContent=text}
+  async poll(){
+    if(!this.hass||!this.index||this.playing)return;
+    try{const x=await this.get('index'),before=this.stamp;this.receive(x);if(this.stamp===before){return}}catch{return}
+    if(!this.playing)await this.open(this.wanted,!!this.trip);
+  }
+  // Join the segments recorded in this window into one timeline; missing minutes are left out.
+  async open(w,keep=false){
+    const run=this.run=(this.run||0)+1;let x;if(!keep)this.pause();
+    try{x=await this.get(`drive?from=${Math.floor(w.start)}&to=${Math.ceil(w.end)}`)}catch{if(run===this.run&&!keep)this.empty(this.t('주행 기록을 불러오지 못했습니다.'));return}
+    if(run!==this.run||(keep&&(this.playing||x.parts.length===this.trip?.parts.length)))return;
+    if(!x.parts.length){this.empty(this.reason(this.t('이 주행의 리플레이가 아직 없습니다.')));return}
+    const at=keep?this.wall():null;this.setTrip(w,x);if(at!=null){const i=this.trip.parts.findLastIndex(p=>p.started_ms<=at);if(i>=0)this.seek(this.trip.parts[i].off+Math.min(this.trip.parts[i].duration_s,(at-this.trip.parts[i].started_ms)/1000))}
+  }
+  setTrip(w,x){
+    let off=0;const parts=x.parts.map(p=>{const q={...p,off};off+=p.duration_s;return q}),label={on:'오픈파일럿 켜짐',off:'오픈파일럿 꺼짐'},lane={left:'차선 변경 왼쪽',right:'차선 변경 오른쪽'};
+    this.trip={window:w,parts,duration_s:off,start:parts[0].started_ms,end:parts.at(-1).started_ms+parts.at(-1).duration_s*1000,max:Math.max(...parts.map(p=>p.max_kph)),
+      speed:parts.flatMap(p=>p.speed.map((v,i)=>[p.off+Math.min(p.duration_s,i*5+2.5),v])),route:parts.flatMap(p=>p.route.map(([t,a,b,k])=>[p.off+t,a,b,k])),
+      events:x.events.map(([i,t,type,text])=>({sec:parts[i].off+t,type:type==='lane'||type==='alert'?type:'engage',label:type==='alert'?text:this.t(type==='lane'?lane[text]||'차선 변경':label[type])})).filter((e,_,E)=>e.type!=='alert'||!E.some(l=>l.type==='lane'&&Math.abs(l.sec-e.sec)<.5))};
+    this.forget();this.$('#none').hidden=true;this.$('#body').hidden=false;this.status();this.showTrip();
+  }
+  // Minutes of these recordings between the first and last received one that are not here (yet).
+  missing(){
+    const by=new Map();for(const p of this.trip.parts){const i=p.name.lastIndexOf('--'),k=p.name.slice(0,i),n=+p.name.slice(i+2),d=by.get(k)||[n,n,0];d[0]=Math.min(d[0],n);d[1]=Math.max(d[1],n);d[2]++;by.set(k,d)}
+    return [...by.values()].reduce((sum,[a,b,n])=>sum+b-a+1-n,0);
+  }
+  // The driven line, broken where minutes are missing: a straight join there was never driven.
+  lines(){
+    const L=[];this.trip.parts.forEach((p,i,P)=>{const q=P[i-1],pts=p.route.filter(x=>Math.abs(x[1])<=90&&Math.abs(x[2])<=180).map(x=>[x[1],x[2]]);
+      if(!L.length||p.started_ms-q.started_ms-q.duration_s*1000>5000)L.push([]);L.at(-1).push(...pts)});
+    return L.filter(l=>l.length);
+  }
+  part(s){const P=this.trip.parts;let a=0,b=P.length-1;while(a<b){const m=(a+b+1)>>1;P[m].off<=s?a=m:b=m-1}return a}
+  wall(){const p=this.trip.parts[this.minute];return p.started_ms+(this.sec-p.off)*1000}
+  build(){
+    const sh=(ko,en)=>this.t(ko)===ko?ko:en;
+    this.shadowRoot.innerHTML=`<link rel="stylesheet" href="${ASSETS}leaflet.css"><style>${CSS}</style><div class="wrap">
+    <div class="top"><button class="b ic" id="back" aria-label="${this.t('주행 기록으로 돌아가기')}">${svg('prev')}</button><div><h2></h2><p></p></div></div><p class="st" hidden></p><div class="none" id="none">${this.t('주행 기록을 불러오는 중입니다.')}</div><div id="body" hidden>
+    <div class="cols"><div class="view" id="view"><div class="pic"><video muted playsinline preload="auto"></video><video muted playsinline preload="auto"></video><canvas aria-label="${this.t('기록 HUD')}"></canvas></div>
+      <div class="hud"><div class="shade"></div><div class="set" id="set"><small>${this.t('설정')}</small><b>—</b></div><div class="spd"><b id="hs">—</b><span>km/h</span></div>${side('left')}${side('right')}<div class="sign" id="sign"><b></b><span></span></div><div class="edge" id="edge"></div>
+      <div class="ped" title="${this.t('오픈파일럿 요구 가감속 / 브레이크 / 가속 페달')}"><div><span><i id="opB"></i></span>OP</div><div><span><i id="hbB" style="background:#ff4d4f"></i></span>B</div><div><span><i id="hgB" style="background:#1fcf78"></i></span>A</div></div></div>
+      <div class="alert" id="alert"></div><div class="load" id="load" data-text="${this.t('영상 불러오는 중')}"></div></div>
+      <div class="map" id="map"></div></div>
+    <div class="ctl"><div class="sb"><b id="now"></b><span id="clip" data-l="${this.t('주행 카메라')} · "></span><div class="r"><button class="b on" id="hud" aria-pressed="true" title="${this.t('주행 로그 기반 HUD 켜기 / 끄기')}">HUD</button><button class="b ic" id="full" aria-label="${this.t('영상 전체 화면')}">${svg('full')}</button></div></div>
+      <input id="seek" type="range" min="0" step=".1" aria-label="${this.t('재생 위치')}">
+      <div class="sb"><div class="r"><button class="b" data-j="-10">${this.t('−10초')}</button><button class="b main" id="play">${this.t('재생')}</button><button class="b" data-j="10">${this.t('+10초')}</button><select id="rate" aria-label="${this.t('재생 배속')}">${[.5,1,2,4,8,16].map(v=>`<option value="${v}" ${v===1?'selected':''}>${v}${this.t('배')}</option>`).join('')}</select></div><button class="b" id="ev"><span></span>${svg('list')}</button></div></div>
+    <div class="m m1"><div>${dt(this.t('속도'),'mSpd','km/h')}<div class="bar"><i id="mSpdB"></i></div></div><div><div class="dt"><small id="mKwL">${this.t('배터리 사용')}</small><strong><span id="mKw">—</span> <em>kW</em></strong></div><div class="bar mid"><u class="lo"></u><u class="hi"></u><i id="mKwB"></i></div></div></div>
+    <div class="inst"><div class="meters"><div class="dial"><svg viewBox="0 0 176 176"><path class="rail" d="${arc(-GA,GA)}"/><path class="val" id="spdA"/><text x="36" y="162">0</text><text x="140" y="162">${SMAX}</text><text class="n" id="spd" x="88" y="90.3">—</text><text class="u" x="88" y="111.3">km/h</text></svg><label>${this.t('속도')}</label></div>
+      <div class="dial" id="pw" role="img"><svg viewBox="0 0 176 176"><path class="rail" id="kwR" d="${arc(-GA,GA)}"/><path class="lim" id="kwL"/><path class="val" id="kwA"/><path class="zero" d="M88 9V21"/><text x="36" y="162">−${RMAX}</text><text x="140" y="162">+${PMAX}</text><text class="n" id="kw" x="88" y="90.3">—</text><text class="u" x="88" y="111.3">kW</text></svg><label id="kwS">${this.t('배터리 출력')}</label></div>
+      <div class="rd">${dt(this.t('기어'),'gear','')}${dt(this.t('고전압 배터리'),'hv','V')}</div></div>
+      <div class="tb"><div class="sb"><h3>${this.t('주행 속도')}</h3><span class="mut" id="mx"></span></div><div id="tr" tabindex="0" role="slider" aria-label="${this.t('속도 그래프에서 재생 위치 선택')}" aria-valuemin="0"></div><div class="sb mut"><span id="t0"></span><span id="t1"></span></div></div>
+      <div class="g"><div class="scope"><i></i></div><div>${dt(this.t('횡 G'),'lat','g')}${dt(this.t('종 G'),'lon','g')}</div></div></div>
+    <div class="four"><div class="c"><div class="sb"><h3>${this.t('배터리 온도')}</h3></div><div class="tp">${mini(this.t('대표'),'temp')}<div>${dt(this.t('셀 최고'),'hi','°C')}${dt(this.t('셀 최저'),'lo','°C')}</div></div></div>
+      <div class="c"><h3>${this.t('구동 · 전력')}</h3><div class="mr"><div class="sb"><span>${this.t('모터 토크')}</span><b id="tq">—</b></div><div class="bar mid"><i id="tqB"></i></div></div><div class="mr"><div class="sb"><span>${this.t('공조·보조 전력')}</span><b id="aux">—</b></div><div class="bar"><i id="auxB"></i></div></div><div class="mr"><div class="sb"><span>${this.t('외기 온도')}</span><b id="out">—</b></div></div></div>
+      <div class="c"><h3>${this.t('전비 · 잔량')}</h3><div class="es"><div>${dt('','eff','km/kWh')}<div class="bar" style="margin-top:10px"><i id="effB" style="background:var(--o-green)"></i></div></div><div class="ring"><small>${this.t('남은 배터리')}</small><div><svg viewBox="0 0 70 70"><circle class="rail" cx="35" cy="35" r="30"/><circle class="val" id="socA" cx="35" cy="35" r="30" pathLength="100" transform="rotate(-90 35 35)"/><text id="soc" x="35" y="40">—</text></svg></div><span>${this.t('셀 전압 차')} <b id="cell">—</b></span></div></div></div>
+      <div class="c"><h3>${this.t('페달')}</h3><div class="pc"><div>${this.t('가속')}<span><i id="gasB"></i></span><b id="gas">—</b></div><div>${this.t('브레이크')}<span><i id="brkB"></i></span><b id="brk">—</b></div></div></div></div>
+    <div class="m m2">${dt(this.t('배터리 잔량'),'mSoc','%')}${dt(sh('배터리 온도','Battery'),'mTemp','°C')}${dt(this.t('공조·보조'),'mAux','kW')}${dt(this.t('외기 온도'),'mOut','°C')}</div></div></div>
+    <dialog id="dlg"><div class="sb"><h2>${this.t('주행 이벤트')}</h2><button class="b ic" id="dx" aria-label="${this.t('닫기')}">${svg('x')}</button></div><div class="r" id="flt"></div><div class="evl"></div><span class="mut">${this.t('선택하면 2초 전부터 재생합니다.')}</span></dialog>`;
+    this.v=[...this.shadowRoot.querySelectorAll('video')];this.active=0;this.cv=this.$('canvas');new ResizeObserver(()=>{this.dirty=true}).observe(this.cv);
+    this.v.forEach((v,i)=>{
+      v.addEventListener('ended',()=>i===this.active&&this.next());
+      v.addEventListener('waiting',()=>i===this.active&&this.$('#load').classList.add('on'));
+      for(const e of ['playing','seeked','canplay','loadeddata'])v.addEventListener(e,()=>{if(i===this.active){this.$('#load').classList.remove('on');this.dirty=true}});
+      v.addEventListener('error',()=>{if(i===this.active&&v.getAttribute('src')){this.pause();this.failed=true;delete this.$('#alert').dataset.k;this.$('#alert').textContent=this.t('영상을 불러오지 못했습니다.');this.$('#alert').classList.add('on')}});
+    });
+    const on=(s,fn)=>this.$(s).onclick=fn;on('#back',()=>this.dispatchEvent(new Event('back')));
+    on('#play',()=>this.toggle());on('#view',()=>this.toggle());on('#ev',()=>this.eventsDialog());on('#dx',()=>this.$('#dlg').close());this.$('#dlg').onclick=e=>{if(e.target===this.$('#dlg'))this.$('#dlg').close()};
+    on('#hud',e=>{this.hud=!this.hud;const b=e.currentTarget;b.classList.toggle('on',this.hud);b.setAttribute('aria-pressed',this.hud);this.$('#view').classList.toggle('nohud',!this.hud);this.dirty=true});
+    on('#full',()=>{const x=this.$('#view');if(document.fullscreenElement)document.exitFullscreen();else if(x.requestFullscreen)x.requestFullscreen().catch(()=>{});else this.v[this.active].webkitEnterFullscreen?.()}); // iPhone: the plain video
+    this.shadowRoot.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>this.seek(this.sec+ +b.dataset.j));
+    this.$('#rate').onchange=e=>{this.rate=+e.target.value;this.v.forEach(v=>v.playbackRate=this.rate)};this.$('#seek').oninput=e=>this.seek(+e.target.value);
+    const tr=this.$('#tr'),pos=e=>{const r=tr.getBoundingClientRect();return Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))*this.trip.duration_s};
+    tr.onpointerdown=e=>{this.drag=true;tr.setPointerCapture(e.pointerId);this.seek(pos(e))};tr.onpointermove=e=>this.drag&&this.seek(pos(e));tr.onpointerup=tr.onpointercancel=()=>{this.drag=false};
+  }
+  showTrip(){
+    const t=this.trip,D=t.duration_s,z=this.zone,top=Math.max(20,...t.speed.map(p=>p[1]||0));
+    const pts=t.speed.map(([x,v])=>[(x/D*100).toFixed(2),(96-(v||0)/top*90).toFixed(1)].join()).join(' ');
+    this.$('#tr').innerHTML=`<svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="0,100 ${pts} 100,100"/><polyline points="${pts}"/></svg><i></i>`;this.$('#tr').setAttribute('aria-valuemax',Math.round(D));this.$('#seek').max=D;
+    this.$('#mx').textContent=`${this.t('최고')} ${f(t.max)} km/h`;this.$('#t0').textContent=hm(t.start,z);this.$('#t1').textContent=hm(t.end,z);this.$('#ev span').innerHTML=`<b>${this.t('이벤트')} </b>${t.events.length}<b>${this.t('개')}</b>`;this.$('#ev').setAttribute('aria-label',`${this.t('이벤트')} ${t.events.length}`);this.$('#ev').disabled=!t.events.length;
+    this.drawMap();this.minute=-1;this.seek(0);
+  }
+  async drawMap(){
+    const box=this.$('#map'),t=this.trip,r=t.route.filter(p=>Math.abs(p[1])<=90&&Math.abs(p[2])<=180);this.map?.remove();this.map=null;this.ro?.disconnect();
+    if(r.length<2){box.innerHTML=`<div class="none">${this.t('위치 기록이 없습니다.')}</div>`;return}
+    let L;try{L=await leaflet()}catch{return}if(this.trip!==t)return;this.map?.remove();
+    box.innerHTML='<div></div>';const ll=r.map(p=>[p[1],p[2]]),m=this.map=L.map(box.firstChild,{preferCanvas:true,scrollWheelZoom:false,zoomSnap:.25,zoomAnimation:false});
+    if(matchMedia('(pointer:coarse)').matches){ // one finger scrolls the page, two move the map
+      m.dragging.disable();const el=m.getContainer(),h=document.createElement('div');h.className='hint';h.setAttribute('aria-hidden','true');h.textContent=this.t('두 손가락으로 지도를 움직이세요');el.append(h);let timer;
+      el.addEventListener('touchmove',e=>{if(e.touches.length!==1)return;h.classList.add('show');clearTimeout(timer);timer=setTimeout(()=>h.classList.remove('show'),1400)},{passive:true});
+    }
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(m);
+    const line=L.polyline(this.lines(),{color:'#2f7bff',weight:4.5}).addTo(m),end=(p,c)=>L.circleMarker(p,{radius:5,color:'#fff',weight:2,fillColor:c,fillOpacity:1}).addTo(m);end(ll[0],'#1fcf78');end(ll.at(-1),'#ff4d4f');
+    this.dot=L.circleMarker(ll[0],{radius:9,color:'#fff',weight:3,fillColor:'#2f7bff',fillOpacity:1}).addTo(m);let W=0;
+    const fit=()=>{if(this.map!==m||!box.clientWidth||box.clientWidth===W)return;W=box.clientWidth;m.invalidateSize();m.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:16,animate:false})};m.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:16,animate:false});
+    this.ro=new ResizeObserver(fit);this.ro.observe(box);this.dirty=true;
+  }
+  eventsDialog(type='all'){
+    const E=this.trip.events,N={all:this.t('전체'),engage:this.t('오픈파일럿'),lane:this.t('차선'),alert:this.t('알림')},n=k=>k==='all'?E.length:E.filter(e=>e.type===k).length;
+    this.$('#flt').innerHTML=Object.entries(N).map(([k,v])=>`<button class="b ${k===type?'on':''}" data-k="${k}" ${n(k)?'':'disabled'}>${v} ${n(k)}</button>`).join('');this.shadowRoot.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>this.eventsDialog(b.dataset.k));
+    this.$('.evl').replaceChildren(...E.filter(e=>type==='all'||e.type===type).map(e=>{const b=document.createElement('button');b.className='ev '+e.type;b.innerHTML=`<i></i><em>${clock(e.sec)}</em><span></span>`;b.lastChild.textContent=e.label;b.onclick=()=>{this.$('#dlg').close();this.seek(e.sec-2);if(!this.playing)this.toggle()};return b}));
+    if(!this.$('#dlg').open){this.$('#dlg').showModal();globalThis.carrotBack?.dialog(this.$('#dlg'))}
+  }
+  data(i){
+    const p=this.trip.parts[i];if(!p)return null;let c=this.cache.get(p.name);
+    if(!c){
+      // Dragging passes many minutes: what is no longer near is cancelled, so the chosen minute does not wait behind it.
+      const stop=new AbortController();c={stop};this.cache.set(p.name,c);
+      const get=async n=>{c[n]=await this.get(`file/${encodeURIComponent(p.name)}/${n}.json.gz`,stop.signal);if(!stop.signal.aborted)this.dirty=true};
+      (async()=>{if(this.drag)await new Promise(done=>setTimeout(done,150));if(!stop.signal.aborted)await Promise.all([get('hud'),get('pt')])})()
+        .catch(()=>{if(!stop.signal.aborted)setTimeout(()=>{if(this.cache.get(p.name)===c){this.cache.delete(p.name);this.dirty=true}},2000)});
+      const near=new Set(this.trip.parts.slice(Math.max(0,this.minute-1),this.minute+2).map(x=>x.name));near.add(p.name);
+      for(const [k,x] of this.cache)if(!near.has(k)){x.stop?.abort();this.cache.delete(k)}
+    }
+    return c;
+  }
+  forget(){for(const c of this.cache.values())c.stop?.abort();this.cache.clear()}
+  // A video tag cannot send the login header, so HA signs the address of that one file for a day.
+  src(i){
+    const p=this.trip.parts[i];if(!p)return null;if(p.url)return p.url;
+    p.signing||=this.hass.callWS({type:'auth/sign_path',path:`${API}${encodeURIComponent(this.entry)}/file/${encodeURIComponent(p.name)}/qcamera.mp4`,expires:86400}).then(x=>{p.url=this.hass.hassUrl?.(x.path)||x.path;if(this.trip?.parts[i]!==p)return;if(i===this.minute){const v=this.show(i,this.sec-p.off);if(this.playing)this.run_(v)}else if(i===this.minute+1)this.spare(i)}).catch(()=>{p.signing=null;if(i===this.minute){this.pause();this.failed=true;delete this.$('#alert').dataset.k;this.$('#alert').textContent=this.t('영상을 불러오지 못했습니다.');this.$('#alert').classList.add('on')}});
+    return null;
+  }
+  spare(i){const v=this.v[1-this.active],u=this.src(i);if(u&&v.getAttribute('src')!==u){v.pause();v.src=u}}
+  run_(v){v.play().catch(e=>{if(e.name!=='AbortError')this.pause()})}
+  show(i,at){
+    this.minute=i;this.data(i);this.data(i+1);const other=1-this.active,want=this.src(i),cur=this.v[this.active];
+    this.ready=!!want;if(!want){cur.pause();this.$('#load').classList.add('on');return cur}
+    if(cur.getAttribute('src')!==want){if(this.v[other].getAttribute('src')===want){cur.pause();this.active=other}else cur.src=want;this.$('#load').classList.toggle('on',this.v[this.active].readyState<2)}
+    const v=this.v[this.active];this.v.forEach((x,j)=>x.classList.toggle('on',j===this.active));
+    if(Math.abs(v.currentTime-at)>.02)v.currentTime=at;v.playbackRate=this.rate;if(i+1<this.trip.parts.length)this.spare(i+1);
+    return v;
+  }
+  seek(s){this.failed=false;s=Math.min(this.trip.duration_s-.1,Math.max(0,s));this.sec=s;const i=this.part(s),v=this.show(i,s-this.trip.parts[i].off);this.$('#alert').classList.remove('on');if(this.playing&&this.ready)this.run_(v);this.dirty=true}
+  next(){if(!this.trip)return;if(this.minute+1>=this.trip.parts.length){this.pause();return}this.sec=this.trip.parts[this.minute+1].off;const v=this.show(this.minute+1,0);if(this.playing&&this.ready)this.run_(v);this.dirty=true}
+  toggle(){if(!this.trip)return;if(this.playing){this.pause();return}if(this.sec>=this.trip.duration_s-.3)this.seek(0);this.playing=true;if(this.ready)this.run_(this.v[this.active]);this.icon()}
+  pause(){if(!this.v)return;this.playing=false;this.v.forEach(v=>v.pause());this.icon()}
+  icon(){const b=this.$('#play');if(b)b.textContent=this.t(this.playing?'일시 정지':'재생')}
+  onKey(e){if(!this.trip||e.ctrlKey||e.metaKey||e.altKey||this.$('#dlg').open)return;const a=e.composedPath()[0];if(/^(INPUT|TEXTAREA|SELECT)$/.test(a?.tagName||''))return;
+    if(e.key===' '&&a?.tagName!=='BUTTON'){e.preventDefault();this.toggle()}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();this.seek(this.sec+(e.key==='ArrowLeft'?-10:10))}}
+  loop(){cancelAnimationFrame(this.raf);const step=()=>{if(!this.live)return;this.raf=requestAnimationFrame(step);if(!this.trip||(!this.playing&&!this.dirty)||this.early())return;this.dirty=false;this.paint()};step()}
+  early(){return false}
+  values(R,t){
+    if(!R?.length)return [];const i=Math.min(R.length-1,Math.max(0,Math.floor(t*5+1e-6)));if(t>5||R[i].every(x=>x!=null))return R[i];
+    const P=this.minute>0?this.data(this.minute-1)?.pt?.rows?.at(-1):null;
+    return R[i].map((x,k)=>{if(x!=null)return x;if(P?.[k]!=null)return P[k];for(let j=i+1;j<Math.min(R.length,i+16);j++)if(R[j][k]!=null)return R[j][k];return null});
+  }
+  // Distance over energy of the last 10 seconds. GPS speed, or the cluster speed where there is no fix.
+  efficiency(t){
+    const P=this.trip.parts,i=this.minute,rows=this.data(i)?.pt?.rows;if(!rows)return null;
+    const p=P[i-1],joined=p&&Math.abs(p.started_ms+p.duration_s*1000-P[i].started_ms)<2000?this.cache.get(p.name)?.pt?.rows:null,last=Math.min(rows.length-1,Math.floor(t*5+1e-6));let km=0,kwh=0;
+    for(let n=0;n<50;n++){const k=last-n,row=k>=0?rows[k]:joined?.[joined.length+k];if(!row)return null;const v=this.kph(k>=0?i:i-1,row[0]);if(v==null)return null;km+=v/18000;kwh+=(row[1]||0)/18000}
+    return km<=.02?null:kwh>0?Math.min(99.9,km/kwh):'regen';
+  }
+  kph(i,t){
+    const near=(R,x,limit)=>{if(!R?.length)return null;let a=0,b=R.length-1;while(a<b){const m=(a+b+1)>>1;R[m][0]<=x?a=m:b=m-1}const c=R[a+1]&&Math.abs(R[a+1][0]-x)<Math.abs(R[a][0]-x)?R[a+1]:R[a];return Math.abs(c[0]-x)<limit?c:null};
+    const g=near(this.trip.parts[i].route,t,1.5);if(g?.[3]!=null)return g[3];return near(this.cache.get(this.trip.parts[i].name)?.hud,t,1.5)?.[1]??null;
+  }
+  // Gauges glide to a new value; the numbers next to them stay exact. x is a share of the scale.
+  ease(id,x){const G=this.shown||={},a=G[id]??0,b=Math.abs(x-a)<.0008||this.still?x:a+(x-a)*this.k;if(b!==x)this.dirty=true;return G[id]=b}
+  paint(){
+    const now=performance.now();this.k=1-Math.exp(-Math.min(50,now-(this.at??now))/110);this.at=now;this.still=matchMedia('(prefers-reduced-motion:reduce)').matches;const E=(id,x)=>this.ease(id,x);
+    const v=this.v[this.active],o=this.trip.parts[this.minute].off,t=v.seeking||!this.ready?this.sec-o:v.currentTime,D=this.trip.duration_s;this.sec=Math.min(D,o+t);
+    const set=(id,x)=>{const e=this.$('#'+id);if(e.textContent!==x)e.textContent=x},A=(id,d)=>this.$('#'+id+'A').setAttribute('d',d),B=(id,x,k='width')=>{this.$('#'+id+'B').style[k]=E(id+'B',Math.min(100,Math.max(0,x||0))/100)*100+'%'},signed=(id,x,d)=>{const y=x==null?null:+x.toFixed(d);set(id,f(y==null?null:Math.abs(y),d));this.$('#'+id).classList.toggle('neg',y<0)},p=this.sec/D*100;
+    this.$('#tr i').style.left=p+'%';this.$('#tr').setAttribute('aria-valuenow',Math.round(this.sec));this.$('#tr').setAttribute('aria-valuetext',clock(this.sec));const s=this.$('#seek');s.value=this.sec;s.style.setProperty('--p',p+'%');
+    set('now',`${clock(this.sec)} / ${clock(D)}`);set('clip',new Date(this.wall()).toLocaleTimeString('en-GB',{timeZone:this.zone}));
+    const c=this.data(this.minute)||{},H=c.hud,L=this.$('#load'),lack=!(H&&c.pt);if(L.classList.contains('data')!==lack){L.classList.toggle('data',lack);L.dataset.text=this.t(lack?'주행 데이터 불러오는 중':'영상 불러오는 중')}let r=null;if(H){let a=0,b=H.length-1;while(a<b){const m=(a+b+1)>>1;H[m][0]<=t+.026?a=m:b=m-1}r=Math.abs(H[a][0]-t)<.3?H[a]:null}
+    if(H)c.side||=sideCars(H);this.draw(r,c.side,t);this.row=r;const m=r?.[17],q=this.values(c.pt?.rows,t),[,kw,gear,hv,gas,brk,soc,temp,lo,hi,lat,lon,cell,aux,out]=q,eff=this.efficiency(t);
+    const kph=r?r[1]:gear==='P'?0:null;set('spd',f(kph));set('hs',f(kph));A('spd',full(E('spd',(kph||0)/SMAX)));
+    const vs=m&&(m.vCruiseCluster||m.vCruise);this.$('#set b').textContent=m?.enabled&&vs>0&&vs<250?f(vs):'—';this.$('#set').classList.toggle('on',!!m?.enabled);
+    const vw=this.$('#view'),bw=(vw.clientWidth*.007).toFixed(1)+'px',ed=this.$('#edge');if(this.edge!==bw)vw.style.setProperty('--edge',this.edge=bw);ed.classList.toggle('on',!!m?.enabled);ed.classList.toggle('half',!m?.enabled&&!!m?.mads);
+    for(const k of ['left','right']){const [sig,bsd]=this.$('.side.'+k).children,blind=!!m?.[k+'Blindspot'],lit=m?.[k+'Blinker']||(m?.laneChangeDirection===k&&m.laneChangeState!=='off');bsd.style.opacity=blind?1:0;sig.style.opacity=!lit?0:this.playing?Math.min(1,.15+1.7*Math.exp(-(t%.75)/.3)):1}
+    const g=this.$('#sign');g.classList.toggle('on',!!m?.cam);if(m?.cam){g.firstElementChild.textContent=f(m.cam.rawLimitKph);g.lastElementChild.textContent=(m.cam.isSection?this.t('구간')+' ':'')+(m.cam.distM>=1000?f(m.cam.distM/1000,1)+' km':f(m.cam.distM)+' m')}
+    const al=this.$('#alert');if(H&&!this.failed){const a=this.hud&&(c.alerts||=alerts(H)).find(a=>t>=a.from&&t<a.to);al.classList.toggle('on',!!a);if(a&&al.dataset.k!==a.key){al.dataset.k=a.key;al.textContent=a.text;if(a.more){const x=document.createElement('small');x.textContent=a.more;al.append(x)}}}
+    const op=E('op',demand(r)),oh=Math.abs(op)*50,ob=this.$('#opB').style;ob.height=oh+'%';ob.bottom=(op<0?50-oh:50)+'%';ob.background=op<0?'#ffad1f':'#2f7bff';B('hg',gas,'height');B('hb',brk,'height');
+    const regen=kw<-.05;const nu=(id,v)=>{const e=this.$('#'+id);e.setAttribute('y',v==null?86.5:90.3);e.nextElementSibling.style.display=v==null?'none':''};nu('spd',kph);nu('kw',kw);set('kw',kw==null?'—':(regen?'−':kw>.05?'+':'')+f(Math.abs(kw),1));this.$('#pw').classList.toggle('regen',regen);const w=this.t(kw==null?'배터리 출력':regen?'회생 충전':'배터리 사용');set('kwS',w);const pw=E('kw',Math.max(-1,Math.min(1,(kw||0)/(kw<0?RMAX:PMAX))));A('kw',fill(0,pw*GA));this.limit(t);this.$('#kwA').classList.toggle('back',pw<0);this.$('#pw').setAttribute('aria-label',`${w} ${f(kw,1)} kW`);
+    const tc=c.pt?.cols?.indexOf('torque_nm')??-1,tq=tc<0?null:q[tc];set('tq',f(tq).replace('-','−')+' Nm');this.midBar(this.$('#tqB'),E('tqP',Math.max(-1,Math.min(1,(tq||0)/TMAX))),gear==='R'?tq>0:tq<0);
+    set('gear',gear||'—');set('hv',f(hv));signed('lat',lat,2);signed('lon',lon,2);const z=(id,x)=>E(id,Math.max(-1,Math.min(1,(x||0)*80/44)))*44;this.$('.scope i').style.transform=`translate(${z('lat',lat)}px,${-z('lon',lon)}px)`;
+    set('temp',temp==null?'—':f(temp,1)+'°');A('temp',full(E('temp',temp==null?0:Math.min(1,Math.max(0,(temp+20)/80)))));this.$('#tempA').style.setProperty('--c',temp>45?'var(--o-amber)':temp>=15?'var(--o-green)':'var(--o-accent)');signed('hi',hi,1);signed('lo',lo,1);
+    set('aux',f(aux,2)+' kW');B('aux',aux/8*100);set('out',out==null?'—':f(out,1)+'°C');set('eff',eff==='regen'?this.t('회생'):f(eff,1));set('effU',typeof eff==='number'?'km/kWh':'');B('eff',eff==='regen'?100:eff/12*100);
+    set('soc',soc==null?'—':f(soc,1)+'%');const sa=this.$('#socA');sa.style.strokeDasharray=E('soc',(soc||0)/100)*100+' 100';sa.classList.toggle('low',soc!=null&&soc<30);sa.classList.toggle('crit',soc!=null&&soc<15);set('cell',f(cell)+' mV');set('gas',gas==null?'—':f(gas)+'%');B('gas',gas,'height');set('brk',brk==null?'—':f(brk)+'%');B('brk',brk,'height');
+    set('mSpd',f(kph));B('mSpd',(kph||0)/SMAX*100);signed('mKw',kw,1);set('mKwL',kw==null?this.t('배터리 사용'):w);this.midBar(this.$('#mKwB'),pw,pw<0);
+    set('mSoc',f(soc,1));const ms=this.$('#mSoc').parentNode;ms.classList.toggle('low',soc!=null&&soc<30);ms.classList.toggle('crit',soc!=null&&soc<15);signed('mTemp',temp,1);set('mAux',f(aux,1));signed('mOut',out,1);
+    if(this.map&&this.dot){const P=this.trip.route;let a=0,b=P.length-1;while(a<b){const y=(a+b+1)>>1;P[y][0]<=this.sec?a=y:b=y-1}const n=P[Math.min(P.length-1,a+1)],k=Math.min(1,Math.max(0,(this.sec-P[a][0])/(n[0]-P[a][0]||1))),at=[P[a][1]+(n[1]-P[a][1])*k,P[a][2]+(n[2]-P[a][2])*k];this.dot.setLatLng(at);if(!this.map.getBounds().contains(at))this.map.panTo(at,{animate:false})}
+  }
+  // A bar from the middle; x is -1 to 1, green while the car is braked by the motor.
+  midBar(e,x,green){e.style.width=Math.abs(x)*50+'%';e.style.left=(x<0?50+x*50:50)+'%';e.style.borderRadius=x<0?'8px 0 0 8px':'0 8px 8px 0';e.classList.toggle('back',!!green)}
+  // The ends of the power gauge stay. What the battery does not allow now (cold, full or nearly empty) is a thin dashed line.
+  limit(t){
+    const [use,regen]=this.limits(t),G=this.shown,part=(id,v,max)=>{const x=v==null?1:Math.min(1,Math.max(0,v/max));G[id]??=x;const y=this.ease(id,x);return y>.985?1:y},hi=part('limP',use,PMAX),lo=part('limR',regen,RMAX);
+    const gap=9,L=[lo<1&&GA*(1-lo)>gap+2?arc(-GA,-GA*lo-gap):'',hi<1&&GA*(1-hi)>gap+2?arc(GA*hi+gap,GA):''].join(''),key=lo.toFixed(4)+hi.toFixed(4);if(this.lim===key)return;this.lim=key;
+    this.$('#kwR').setAttribute('d',arc(-GA*lo,GA*hi));this.$('#kwL').setAttribute('d',L);
+    for(const [k,x] of [['lo',lo],['hi',hi]])this.shadowRoot.querySelectorAll('.mid u.'+k).forEach(e=>{e.style.width=(1-x)*50+'%'});
+    this.$('#pw').title=lo<1||hi<1?`${this.t('지금 쓸 수 있는 범위')}: ${this.t('회생')} ${f(Math.min(RMAX,lo*RMAX))} kW · ${this.t('배터리 사용')} ${f(Math.min(PMAX,hi*PMAX))} kW`:'';
+  }
+  limits(t){const c=this.data(this.minute)?.pt,R=c?.rows,k=c?.cols?.indexOf('discharge_limit_kw')??-1,r=k<0?null:R[Math.min(R.length-1,Math.max(0,Math.floor(t*5+1e-6)))];return r?[r[k],r[c.cols.indexOf('charge_limit_kw')]]:[]}
+  draw(r,side,t){
+    const c=this.cv,q=Math.min(2,devicePixelRatio||1),W=Math.round(c.clientWidth*q),H=Math.round(c.clientHeight*q);if(!W)return;if(c.width!==W||c.height!==H){c.width=W;c.height=H}
+    const x=c.getContext('2d');x.clearRect(0,0,W,H);if(!r||!r[12]||!this.hud)return;
+    const w=W,h=H,m=r[17],pr=projector(r[12],w,h);x.save();x.beginPath();x.rect(0,0,w,h);x.clip();
+    [m.outer[0],r[14],r[15],m.outer[1]].forEach((l,i)=>{const a=m.laneLineProbs[i];if(a>.25)band(x,pr,l,.05,0,80,`rgba(255,255,255,${Math.min(.85,a*.85)})`)});
+    m.edges.forEach((l,i)=>{const a=1-m.edgeStd[i];if(a>.2)band(x,pr,l,.05,0,60,`rgba(255,77,79,${Math.min(.7,a*.7)})`)});
+    const far=Math.max(10,Math.min(70,r[10]!=null?r[10]-2:70)),g=x.createLinearGradient(0,h,0,h*.42),col=m.enabled||m.mads?'47,123,255':'220,224,230';const ahead=brakeAhead(r,pr,h,h*.42);if(ahead)ahead.forEach((a,n)=>g.addColorStop(n/32,`rgba(${brakeTint(a)},${(.62-.56*n/32).toFixed(3)})`));else{g.addColorStop(0,`rgba(${col},.62)`);g.addColorStop(1,`rgba(${col},.06)`)}band(x,pr,r[13],.85,pr.H,far,g);
+    // Radar distance counts from the front bumper, about 1.5 m ahead of the camera; the road height follows the planned path.
+    const road=d=>{const l=r[13];let i=3;while(i<l.length-3&&l[i]/100<d)i+=3;const a=l[i-3]/100,b=l[i]/100,k=Math.min(1,Math.max(0,(d-a)/(b-a||1)));return pr.H+(l[i-1]+(l[i+2]-l[i-1])*k)/100};
+    // A bar on the road right behind a vehicle, as wide as the vehicle. Very close ones would leave the picture, so room for the text is kept.
+    const px=Math.max(10,Math.min(15,w/q*.018))*q,lh=px*1.18,bar=(d,Y,fill,stroke,lines)=>{const z=road(d),a=pr.at(d,Y-.95,z),b=pr.at(d,Y+.95,z);if(!a||!b)return null;const cx=(a[0]+b[0])/2,bw=Math.max(18*q,b[0]-a[0]),bh=Math.max(2.5*q,Math.min(5.5*q,bw*.0425)),cy=Math.min((a[1]+b[1])/2,h-bh/2-lh*lines-10*q);
+      x.beginPath();x.roundRect(cx-bw/2,cy-bh/2,bw,bh,bh/2);x.fillStyle=fill;x.fill();x.lineWidth=Math.max(.9*q,bh*.2);x.strokeStyle=stroke;x.stroke();return [cx-bw/2,cy-bh/2,bw,bh]};
+    // Text below its bar, moved aside or above when it would cover other text or a HUD box. Nearest vehicles choose first.
+    const face=this.face||=getComputedStyle(this).fontFamily,big=`700 ${px}px ${face}`,small=`600 ${px*.75}px ${face}`,used=[];x.textBaseline='alphabetic';x.textAlign='left';
+    const label=(g,rows,Y0,keep={})=>{const R=rows.map(([a,b])=>{x.font=big;const n=x.measureText(a).width;x.font=small;return [a,' '+b,n,n+x.measureText(' '+b).width]}),tw=Math.max(...R.map(v=>v[3])),th=px+lh*(R.length-1),cx=g[0]+g[2]/2;if(cx<0||cx>w)return;
+      const fit=v=>Math.max(8*q,Math.min(w-tw-8*q,v)),under=g[1]+g[3]+4*q,over=g[1]-th-4*q,out=Y0>0?g[0]:g[0]+g[2]-tw;
+      const free=([X,Y])=>Y+th<h-4*q&&!used.some(u=>X<u[0]+u[2]+4*q&&u[0]<X+tw+4*q&&Y<u[1]+u[3]+2*q&&u[1]<Y+th+2*q);
+      const spots=[[cx-tw/2,under],[out,under],[g[0]-tw*.35,under],[cx-tw/2,over],[g[0]-tw*.35,over],[Y0>0?g[0]-tw-7*q:g[0]+g[2]+7*q,g[1]+g[3]/2-th/2]].map(([a,b])=>[fit(a),b]);
+      if(!(spots[keep.spot]&&free(spots[keep.spot])))keep.spot=spots.findIndex(free);if(keep.spot<0)return;const [X,Y]=spots[keep.spot];used.push([X,Y,tw,th]);
+      x.shadowColor='rgba(0,0,0,.9)';x.shadowBlur=5*q;x.fillStyle='#fff';R.forEach(([a,b,n,l],i)=>{const L=X+(tw-l)/2,B=Y+px*.82+lh*i;x.font=big;x.fillText(a,L,B);x.font=small;x.fillText(b,L+n,B)});x.shadowBlur=0};
+    const cars=(side||[]).map(a=>sideAt(a,t)).filter(o=>o&&!(r[10]!=null&&Math.abs(o.d-r[10])<4&&Math.abs(o.y-(r[16]||0))<1.6)).sort((a,b)=>a.d-b.d); // the vehicle ahead can be listed in both lanes
+    if(r[10]!=null||cars.length){const o=c.getBoundingClientRect();for(const s of ['.ped','.alert.on']){const e=this.$(s)?.getBoundingClientRect();if(e?.width)used.push([(e.left-o.left)*q,(e.top-o.top)*q,e.width*q,e.height*q])}}
+    if(r[10]!=null){const g=bar(r[10]+1.5,-(r[16]||0),'#2f7bff','#fff',2);if(g){used.push(g);label(g,[[f(r[10]),'m'],[r[11]==null||r[1]==null?'—':f(Math.max(0,r[1]+r[11]*3.6)),'km/h']],0)}}
+    for(const o of cars){x.globalAlpha=o.alpha*.5;const g=bar(o.d+1.5,-o.y,'#fff','#2f7bff',1);if(!g)continue;label(g,[[f(o.kph),'km/h']],-o.y,o.car);used.push(g)}
+    x.globalAlpha=1;
+    x.restore();
+  }
+}
+// Nerd mode: every recorded value on one page. id, key (column of pt.json), label, unit, decimals, drawing, scale from, scale to, note, colour.
+// 'n' is a number with its last minute below; 'v' only a number, drawn in a figure. Recordings made before the columns after 'outside_c' existed show a dash for them.
+const NERD=[
+ ['A','kph','속도','km/h',0,'own'],['B','power_kw','배터리 출력','kW',1,'own'],['F','lat_g','횡 G · 종 G','g',2,'own'],
+ ['C','gear','기어','',0,'gear'],['D','pedal_pct','가속 페달','%',0,'ped',0,100],['E','brake_pct','브레이크 페달','%',0,'ped',0,100,'','red'],
+ [11,'steer_rate','핸들 회전 속도','°/s',0,'v'],[12,'steer_torque_nm','운전자 조향 토크','Nm',2,'v'],[19,'abs','ABS','',0,'lamp'],[20,'asr','TCS','',0,'lamp'],
+ [3,'wheel_fl_kph','앞 왼쪽','km/h',1,'v'],[4,'wheel_fr_kph','앞 오른쪽','km/h',1,'v'],[5,'wheel_rl_kph','뒤 왼쪽','km/h',1,'v'],[6,'wheel_rr_kph','뒤 오른쪽','km/h',1,'v'],
+ [13,'yaw_dps','회전율 (yaw)','°/s',1,'n',-50,50],[14,'lat_ms2','횡가속도 (차체)','m/s²',2,'n',-6,6],[15,'lon_ms2','종가속도','m/s²',2,'n',-6,6,'경사 포함'],
+ [17,'mass_kg','추정 차량 무게','kg',0,'v'],[18,'slope_pct','도로 경사','%',1,'v'],
+ [1,'torque_nm','모터 토크','Nm',0,'v'],['I','soc','남은 배터리','%',1,'v'],[26,'bms_soc','BMS 내부 SOC','%',1,'v'],
+ [24,'bms_kwh','BMS 잔여 에너지','kWh',2,'v'],[25,'bms_max_kwh','BMS 최대 에너지','kWh',2,'v'],[22,'discharge_limit_kw','방전 한계','kW',0,'v'],[23,'charge_limit_kw','충전 한계','kW',0,'v'],
+ [21,'current_a','배터리 전류','A',1,'n',-400,400],['H','hv_voltage','고전압 배터리','V',0,'n',300,420],['M','cell_mv','셀 전압 차','mV',0,'n',0,50],['P','eff','전비 (10초)','km/kWh',1,'n',0,12],['N','aux_kw','공조·보조 전력','kW',2,'n',0,8],
+ ['J','batt_c','대표','°C',1,'v'],['K','batt_max_c','셀 최고','°C',1,'v'],['L','batt_min_c','셀 최저','°C',1,'v'],[27,'coolant_target_c','목표','°C',1,'v'],[28,'coolant_return_c','리턴','°C',1,'v'],['O','outside_c','외기','°C',1,'v'],
+ [29,'pump1_pct','냉각 펌프 1','%',0,'pump'],[30,'pump2_pct','냉각 펌프 2','%',0,'pump'],[31,'insulation_kohm','절연 저항','kΩ',0,'n',0,10000,'확인 전'],[32,'balancing','셀 밸런싱','',0,'code'],
+].map(([id,key,label,unit,d,kind,lo,hi,note,tone])=>({id:String(id),key,label,unit,d,kind,lo,hi,note,tone}));
+const BY=Object.fromEntries(NERD.map(i=>[i.id,i])),NERD_KEY='carrot-replay-nerd',num=(v,d)=>f(v,d).replace('-','−'),PIC=ASSETS+'replay/',PICV=new URL(import.meta.url).search; // pictures follow the module's version, or a changed one stays in the cache
+const WHEELS=['fl','fr','rl','rr'],CMAX=200,DMAX=300,T0=-20,T1=60,tx=v=>Math.min(1,Math.max(0,(v-T0)/(T1-T0)))*100;
+// Places in the picture, in percent, as it was rendered: where each wheel is (top, right, bottom, left insets) and the corners of the battery pack.
+const SPOT={fl:[34,75,35,8],fr:[9,53,62,30],rl:[72,31,0,51],rr:[46,10,25,72]},PACK={fl:[26.43,58.43],fr:[44.79,35.93],rl:[53.95,82.15],rr:[72.31,59.65]};
+// Energy between the battery pack and the motor: two lines lying flat on the pack, one from each row of modules, bent towards the motor.
+// Drawn in cm across (x) and along (z) the car; the matrix puts that plane into the picture.
+const FLOW=['M-55 6H-25Q-14 6 -14 17V118','M55 6H35Q24 6 24 17V118'],PLANE='matrix(.642 -.466 .766 .391 240.4 169.3)',SWEEP=[44,38,32,26,20,14,8].map(n=>[n,.2]);
+// Side of the car as plain lines, on the measures of the 3D model. 1 unit is 1 cm.
+// Codes of the battery's cell balancing, as in the open MEB decoder Battery-Emulator. On this car 1 is rare: 19 of 542,842 rows.
+const BALANCE=['준비 중','작동','꺼짐'];
+// Drive shafts from the gearbox to the wheel hubs, as they lie in the picture: the shaft itself is coloured in x_motorB/G, only the light runs over it. The left one goes behind its wheel.
+const SHAFT=['M331 227.3 296 252.7','M374.400 195.9 393.600 181.9'];
+const SIDE='<path d="M9 143C11 133 11 123 9 112 8 103 13 95 14 85 16 79 34 69 55 62.500 74 58 95 56 115 55 142 41 168 27 193 18 217 10 247 7 280 6.500 310 6 338 8 362 11L432 21.500 424 26.500 C434 33 444 40 452 46 458 50 463 54 465 59 467 71 466 83 465 95L460 98C463 105 466 112 466.500 119 467 126 466 130 462 133 449 139 430 142 412.300 143A44 44 0 1 0 327.500 146H135A44 44 0 1 0 51 146L22 147C14 147 9 146 9 143z"/><path d="M137 55C153 41 170 30 187 24 214 18 246 17 280 17.500 304 18 326 19 345 21 361 24 376 33 387 43.500 L365 47.500C318 53 234 59 182 59 168 58 152 57 137 55z"/><circle cx="93" cy="133" r="37"/><circle cx="369.500" cy="133" r="37"/><g class="t"><circle cx="93" cy="133" r="27"/><circle cx="369.500" cy="133" r="27"/><path d="M260 18 251 57M271 17.500 269 56M333 20 331 51.500M148 58C142 80 141 110 146 146M258 57C253 82 253 112 255 146M349 22 365 47.500C366 58 358 72 350 86M15 86C28 77 45 74 62 75 62 83 46 92 30 93 22 92 17 90 15 86zM465 59 427 60 433 70 465 69M230 72H248M331 66H348"/></g><path class="f" d="M161 50C163 44 172 42 181 44L183 54C176 58 163 57 161 50z"/>';
+const NERD_CSS=`
+.wrap.lab{--i:clamp(16px,1.3vw,44px);max-width:none;padding:0 max(var(--i),env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(var(--i),env(safe-area-inset-left))}.lab .top{margin:0;padding:calc(8px + env(safe-area-inset-top)/var(--z,1)) 0 8px}.lab .inst,.lab .four,.lab .m,.lab .cols{display:none!important}
+.split{display:grid;grid-template-columns:minmax(0,29fr) minmax(0,71fr);gap:clamp(18px,1.5vw,44px);align-items:start}
+.nm{display:inline-flex;align-items:center;gap:9px;height:38px;padding:0 6px 0 4px;border:0;background:none;font-size:13.5px;font-weight:600;color:var(--o-muted);cursor:pointer;white-space:nowrap}.nm i{position:relative;width:38px;height:22px;border-radius:99px;background:color-mix(in srgb,var(--o-ink) 16%,transparent);transition:background .2s}.nm i::after{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}.nm[aria-checked=true]{color:var(--o-ink)}.nm[aria-checked=true] i{background:var(--o-accent)}.nm[aria-checked=true] i::after{transform:translateX(16px)}
+.old{margin:0 0 10px;font-size:13px;color:var(--o-muted)}
+.lcol{position:sticky;top:calc(64px + env(safe-area-inset-top));display:grid;gap:14px}.lcol .map{height:clamp(200px,25vh,620px)}.lcol .ctl{margin:0}.lcol .tb{position:relative}
+.data{zoom:var(--z,1);display:grid;gap:0;min-width:0}
+.sec{border-top:1px solid var(--o-line);padding:14px 0 18px;min-width:0}.sec>h3{margin-bottom:10px}
+.it{position:relative;min-width:0}.hd{display:flex;align-items:center;gap:7px;height:22px;font-size:13px;font-weight:600;color:var(--o-muted);white-space:nowrap}.hd span{overflow:hidden;text-overflow:ellipsis}.hd small,.note{flex:none;font-size:10.5px;font-weight:600;color:var(--o-amber)}
+.vl{display:flex;align-items:baseline;gap:4px;height:32px;line-height:32px;white-space:nowrap}.vl b{font-size:25px;font-weight:650;letter-spacing:-.03em}.vl em{font-style:normal;font-size:12px;font-weight:600;color:var(--o-muted)}.vl.s{height:25px;line-height:25px}.vl.s b{font-size:18px}
+.it canvas{display:block;width:100%;max-width:230px;height:32px;margin-top:4px}.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 26px;min-width:0}
+.fig{position:relative}.fig img,.fig .l{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;user-select:none}
+/* driving */
+.drv{display:flex;align-items:flex-start;justify-content:space-between;gap:18px 26px}.dl{width:158px;flex:none}.dl .dial{margin:4px auto 0;height:148px}.dl .dial label{display:none}.dl .dial svg{height:158px}
+.gx{flex:none}.gx .g{gap:20px;margin-top:16px}.gx .g>div:last-child{min-width:66px}.gx .scope canvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;margin:0}
+.sw{display:flex;gap:20px;align-items:center;margin-top:10px}.st{display:block;width:118px;height:118px;flex:none;stroke-width:9}.st path{stroke:var(--o-accent);fill:none;stroke-linecap:butt}.st rect{fill:var(--o-ink);stroke:var(--o-bg);stroke-width:2.5}.st text{font-size:27px;font-weight:700;fill:var(--o-ink);stroke:none;text-anchor:middle;dominant-baseline:alphabetic}.st text.u{font-size:13px;font-weight:600;fill:var(--o-muted)}.sw .vs{display:grid;gap:7px;min-width:92px}
+.pds{display:flex;gap:20px;margin-top:8px}.pd{display:grid;justify-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--o-muted)}.pd span{display:flex;align-items:flex-end;width:18px;height:84px;border-radius:9px;background:color-mix(in srgb,var(--o-ink) 9%,transparent);overflow:hidden}.pd i{display:block;width:100%;height:0;border-radius:9px;background:var(--o-accent)}.pd.red i{background:var(--o-red)}.pd b{color:var(--o-ink);font-size:14px;font-weight:650}
+.gl{display:grid;gap:18px;justify-items:start}.gears{display:flex;gap:2px;margin-top:4px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--o-ink) 6%,transparent)}.gears b{display:grid;place-items:center;width:29px;height:34px;border-radius:9px;font-size:15px;font-weight:650;color:var(--o-faint)}.gears b.on{background:var(--o-ink);color:var(--o-bg)}
+.lamps{display:flex;gap:16px}.lamp{width:56px;color:color-mix(in srgb,var(--o-ink) 24%,transparent);transition:color .12s,filter .12s}.lamp svg{display:block;width:56px;height:44px;stroke-width:2.1}.lamp text{fill:currentColor;stroke:none;font-weight:800;text-anchor:middle}.lamp.on{color:var(--o-amber);filter:drop-shadow(0 0 8px color-mix(in srgb,var(--o-amber) 65%,transparent))}.lamp.na{opacity:.45}
+/* body */
+.att{display:flex;flex-wrap:wrap;align-items:center;gap:14px 44px}.att .tiles{flex:1 1 480px;max-width:760px}.tilt{position:relative;width:216px;flex:none;margin:0 14px;padding:10px 0}.turn{position:relative}.tilt svg{display:block;width:100%;height:auto;stroke-width:1.5}.tilt svg *{vector-effect:non-scaling-stroke}.tilt .t{stroke-width:1.15;opacity:.55}.tilt .f{fill:var(--o-bg)}.turn::after{content:'';display:block;height:1.5px;margin-top:-1px;border-radius:2px;background:var(--o-faint)}.tilt::after{content:'';position:absolute;left:-14px;right:-14px;top:50%;height:2.5px;margin-top:-1.25px;border-radius:3px;background:var(--o-accent)}
+/* drive unit and pack */
+.pow{display:grid;grid-template-columns:minmax(0,600px) minmax(0,1fr);gap:16px 48px;align-items:center}.pow .fig{aspect-ratio:4.9/2.9;margin:78px 0 34px}.brk{background:var(--o-red);mask:url(${PIC}x_wheels.webp${PICV}) 0 0/100% 100% no-repeat;-webkit-mask:url(${PIC}x_wheels.webp${PICV}) 0 0/100% 100% no-repeat;opacity:0}.fig .ld{overflow:visible;stroke:var(--o-faint);stroke-width:1.2}.fig .ld *{vector-effect:non-scaling-stroke}.wl{position:absolute;display:flex;flex-direction:column}.wl .hd{height:18px}.wl .vl.s{height:23px;line-height:23px}.wl>i{min-height:18px;line-height:18px;font-style:normal;font-size:12.5px;font-weight:650;color:var(--o-red);white-space:pre;opacity:0}.brk.am{background:var(--o-amber)}.w_rl>i{width:0;min-width:100%}.wl>i.am{color:var(--o-amber)}.lim{position:absolute;left:73%;top:83%;display:flex;align-items:flex-end;gap:5px;font-size:12.5px;font-weight:650;color:var(--o-amber);white-space:nowrap;opacity:0;transition:opacity .15s}.lim svg{width:34px;height:26px;stroke-width:1.3;margin-bottom:8px}.wl>i.no{color:var(--o-faint);font-weight:600}.w_fl{left:0;top:73%}.w_rl{right:53.5%;top:84%}.w_fr{left:37.5%;bottom:103.5%}.w_rr{left:79%;bottom:77%}.w_fr>i,.w_rr>i{order:-1}.pow .shell{opacity:.3;background:var(--o-ink);mask:url(${PIC}x_shell.webp${PICV}) 0 0/100% 100% no-repeat;-webkit-mask:url(${PIC}x_shell.webp${PICV}) 0 0/100% 100% no-repeat}.mn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 34px}.mn>div{max-width:280px}.mn .bar{margin-top:6px}.ends{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;margin-top:5px;font-size:12px;color:var(--o-muted);white-space:nowrap}.ends b{color:var(--o-ink);font-weight:650}
+.lab .mid i{border-radius:0 8px 8px 0}.lab .mid i.back{border-radius:8px 0 0 8px}.lab .bar i.gr{background:var(--o-green)}.win{position:relative}.win .ok{position:absolute;top:0;height:100%;background:color-mix(in srgb,var(--o-ink) 20%,transparent);border-radius:0}.win i{position:absolute;top:0}.win::after{content:'';position:absolute;left:calc(${CMAX/(CMAX+DMAX)*100}% - 1px);top:0;width:2px;height:100%;background:var(--o-ink)}
+.fig .fl{opacity:0;--c:var(--o-accent);stroke-linejoin:round;stroke-linecap:butt}.fl.re{--c:var(--o-green)}.fl .a{stroke:var(--c);stroke-opacity:.16;stroke-width:18}.fl .r{stroke:var(--c);stroke-width:calc(var(--w)*1px)}.fl .s{stroke:color-mix(in srgb,var(--c) 22%,#fff);stroke-width:calc(var(--w)*1px)}
+.sh :is(.a,.r){display:none}.sh .s{stroke-width:2.6}
+/* temperatures on one scale */
+.heat{display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);gap:18px 48px;align-items:center}.tc{display:grid;grid-template-columns:auto minmax(120px,1fr) auto;gap:13px 16px;align-items:center;font-size:13px;color:var(--o-muted)}.tc>b{font-weight:600}.tr{position:relative;height:10px;border-radius:10px;background:linear-gradient(90deg,color-mix(in srgb,#2f9bff 34%,transparent),color-mix(in srgb,var(--o-green) 30%,transparent) 45% 75%,color-mix(in srgb,var(--o-amber) 42%,transparent) 88%,color-mix(in srgb,var(--o-red) 50%,transparent))}.tr i{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--o-ink);box-shadow:0 0 0 3px var(--o-bg)}.tr i.sm{width:8px;height:16px;margin:-8px 0 0 -4px;border-radius:4px;box-shadow:0 0 0 2px var(--o-bg)}.tr i.o{background:var(--o-bg);box-shadow:inset 0 0 0 3px var(--o-ink),0 0 0 2px var(--o-bg)}.tr u{position:absolute;top:0;bottom:0;border-radius:10px;min-width:10px;background:color-mix(in srgb,var(--o-ink) 55%,transparent)}.tv{display:flex;gap:14px;white-space:nowrap}.tv b{color:var(--o-ink);font-size:14.5px;font-weight:650;margin-left:4px}.tk{position:relative;height:14px;margin-top:-7px;font-size:11px;color:var(--o-faint)}.tk span{position:absolute;transform:translateX(-50%)}
+.cool{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:16px 24px}.pmp{display:flex;align-items:center;gap:11px;margin-top:5px}.pmp svg{width:44px;height:44px;stroke-width:1.7;color:var(--o-muted)}.pmp .f{fill:currentColor;stroke:none}.pmp svg.on{color:var(--o-accent)}
+.lcol .ctl,.lcol .tb,.lab .top,.lcol .hud{zoom:var(--z,1)}.lcol .edge{zoom:calc(1/var(--z,1))}
+@container (max-width:1500px){.split{grid-template-columns:minmax(0,35fr) minmax(0,65fr)}.lab #clip{display:none}.drv{flex-wrap:wrap;justify-content:flex-start;gap:20px 34px}.gl{display:flex;gap:34px}.pow{grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:16px 30px}.mn{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.heat{grid-template-columns:minmax(0,1fr)}.tiles,.cool{max-width:900px}}
+@container (max-width:1100px){.split{grid-template-columns:minmax(0,1fr)}.lcol{position:static}}
+@container (max-width:520px){.w_rr>i{width:0;min-width:100%;display:flex;justify-content:flex-end;text-align:right}.lim{left:auto;right:0;gap:3px;font-size:11.5px}.lim svg{width:20px;height:16px;margin-bottom:7px}}@media (max-height:500px){@container (min-width:640px) and (max-width:1100px){.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.lcol .map{height:170px}.lab .top{position:static}.pow{grid-template-columns:minmax(0,1fr)}}}
+@container (max-width:620px){.ctl #clip{display:none}.nm{gap:7px;padding:0}.ctl .sb:first-child{flex-wrap:wrap}#now{font-size:15.5px;white-space:nowrap}
+ .drv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}.dl{width:158px;max-width:100%}.gx .g{flex-direction:column;align-items:flex-start;gap:10px;margin-top:8px}.gx .g>div:last-child{display:flex;gap:22px;padding-left:11px}.gx .dt+.dt{margin:0}.gx .dt strong{font-size:18px}.sw{flex-direction:column;align-items:flex-start;gap:10px}.pds{gap:26px}.lamps{gap:12px}.gears b{width:27px}
+ .wl .hd{font-size:12px}.wl .vl.s b{font-size:16px}.wl .vl em{font-size:10.5px}.w_rr{left:77%}.att{gap:16px 26px}.att .tiles{flex-basis:100%}.tilt{width:176px}.pow{grid-template-columns:minmax(0,1fr)}.mn{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px}.mn .w2{grid-column:1/-1;max-width:none;order:-1}.tiles,.cool{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 18px}
+ .tc{grid-template-columns:auto 1fr;gap:6px 12px;grid-auto-flow:dense}.gl{display:grid}.tc .tr,.tc .tk{grid-column:1/-1}.tc .tv{grid-column:2;grid-row:auto;justify-self:end;gap:10px;font-size:12px}.tc .tv b{font-size:13.5px;margin-left:3px}.tc .tr{margin-bottom:9px}.tk{margin-top:-10px}}
+@container (max-width:350px){.dl .dial{zoom:.84}}
+`;
+const head=(i,t)=>`<div class="hd"><span title="${t(i.label)}">${t(i.label)}</span>${i.note?`<small>${t(i.note)}</small>`:''}</div>`;
+const val=(i,c='')=>`<div class="vl ${c}"><b id="v${i.id}">—</b><em>${i.unit}</em></div>`;
+// Warning lights as in the instrument cluster: brackets around ABS, a car with skid marks for traction control.
+const LAMP={19:'<circle cx="28" cy="22" r="13.5"/><path d="M11.5 8.5a20 20 0 0 0 0 27M44.5 8.5a20 20 0 0 1 0 27"/><text x="28" y="26" font-size="11">ABS</text>',
+ 20:'<path d="M19 15.5 21.3 8.4a3 3 0 0 1 2.9-2.1h7.6a3 3 0 0 1 2.9 2.1L37 15.5m-18 0h18a2 2 0 0 1 2 2V24H17v-6.5a2 2 0 0 1 2-2zM19 24v2.6M37 24v2.6M21.3 19.8h2M32.7 19.8h2"/><path d="M21 29.5c-4 2.2 4 4 0 6.4s-2 3.2-3.4 4.6M35 29.5c-4 2.2 4 4 0 6.4s-2 3.2-3.4 4.6"/>'};
+const show={
+ v:i=>val(i,'s'),n:i=>val(i)+`<canvas id="s${i.id}" aria-hidden="true"></canvas>`,code:i=>val(i),
+ gear:i=>`<div class="gears" id="b${i.id}">${[...'PRNDB'].map(g=>`<b data-g="${g}">${g}</b>`).join('')}</div>`,
+ lamp:i=>`<div class="lamp" id="b${i.id}" role="img"><svg viewBox="0 0 56 44">${LAMP[i.id]}</svg></div>`,
+ pump:i=>`<div class="pmp"><svg viewBox="0 0 24 24" id="b${i.id}"><circle cx="12" cy="12" r="10.2"/><g>${[0,72,144,216,288].map(a=>`<path class="f" transform="rotate(${a} 12 12)" d="M12 10.3c-1.2-2.6-.2-5.2 2.3-6.4 1.2 2.7.5 5-1 6.9z"/>`).join('')}<circle class="f" cx="12" cy="12" r="1.9"/></g></svg>${val(i,'s')}</div>`,
+};
+const nerdPage=t=>{
+  const it=(id,cls='')=>{const i=BY[id];return `<div class="it ${cls}" data-it="${id}">${head(i,t)}${show[i.kind]?.(i)||''}</div>`},its=(...a)=>a.map(x=>it(x)).join(''),sec=(name,body,c='')=>`<section class="sec ${c}"><h3>${t(name)}</h3>${body}</section>`;
+  const img=(n,c='')=>`<img src="${PIC}${n}.webp${PICV}" alt="" class="${c}" draggable="false">`,ped=(id,l)=>`<div class="pd ${BY[id].tone||''}">${t(l)}<span><i id="b${id}"></i></span><b><span id="v${id}" style="all:unset">—</span>%</b></div>`;
+  const wheel=(id,k)=>`<div class="wl w_${k}" data-it="${id}"><div class="hd"><span>${t(BY[id].label)}</span></div>${val(BY[id],'s')}<i id="p_${k}"></i></div>`,tv=id=>`<span>${t(BY[id].label)}<b id="v${id}">—</b></span>`;
+  const band=d=>`<path class="a" d="${d}"/><path class="r" d="${d}"/>${SWEEP.map(([,o])=>`<path class="s" pathLength="100" stroke-opacity="${o}" d="${d}"/>`).join('')}`;
+  const flow=`<svg class="l fl" viewBox="0 0 490 290"><g transform="${PLANE}">${FLOW.map(band).join('')}</g></svg>`,shaft=`<svg class="l fl sh" viewBox="0 0 490 290"><clipPath id="tyre"><path d="M313 215 327 248H490V0H313z"/></clipPath>${SHAFT.map((d,i)=>i?band(d):`<g clip-path="url(#tyre)">${band(d)}</g>`).join('')}</svg>`;
+  return `<div class="lcol"></div><div class="data"><p class="old" hidden>${t('이 구간에는 상세 신호 기록이 없습니다.')}</p>
+     ${sec('주행',`<div class="drv">${it('A','dl')}${it('B','dl')}${it('F','gx')}
+       <div class="it"><div class="hd"><span>${t('핸들')}</span></div><div class="sw"><svg class="st" viewBox="0 0 118 118"><circle class="rail" cx="59" cy="59" r="50"/><path id="steer"/><rect id="knob" x="55" y="1" width="8" height="16" rx="4"/><text id="ang" x="59" y="59">—</text><text class="u" id="angD" x="59" y="78"></text></svg><div class="vs">${it(11)}${it(12)}</div></div></div>
+       <div class="it"><div class="hd"><span>${t('페달')}</span></div><div class="pds">${ped('D','가속')}${ped('E','브레이크')}</div></div>
+       <div class="gl">${it('C')}<div class="lamps">${it(19)}${it(20)}</div></div></div>`)}
+     ${sec('바퀴 · 구동 · 배터리',`<div class="pow"><div class="fig" role="img" aria-label="${t('차체를 투명하게 한 배터리와 뒤쪽 모터')}"><div class="l shell"></div>${img('x_tray')}${img('x_full','pk')}${flow}${img('x_wheels')}${WHEELS.map(k=>`<div class="l brk" id="w_${k}" style="clip-path:inset(${SPOT[k].map(v=>v+'%').join(' ')})"></div>`).join('')}${img('x_motor')}${img('x_motorB','mB')}${img('x_motorG','mG')}${shaft}<svg class="l ld" viewBox="0 0 490 290"><path d="M78 181V208M262 258H234M189 36V-6M399 142V70"/></svg>${wheel(3,'fl')}${wheel(4,'fr')}${wheel(5,'rl')}${wheel(6,'rr')}<div class="lim" id="lim"><svg viewBox="0 0 34 26"><path d="M2 2 20 24H33"/></svg><span>${t('출력 제한')}</span></div></div>
+       <div class="mn"><div class="it" data-it="1">${head(BY[1],t)}${val(BY[1])}<div class="bar mid"><i id="tqN"></i></div></div>
+         <div class="it">${head(BY.I,t)}${val(BY.I)}<div class="ends"><span>${t('BMS 내부 SOC')} <b><span id="v26">—</span>%</b></span></div></div>
+         <div class="it">${head(BY[24],t)}${val(BY[24])}<div class="ends"><span>${t('BMS 최대 에너지')} <b><span id="v25">—</span> kWh</b></span></div></div>
+         <div class="it w2"><div class="hd"><span>${t('출력')}</span></div><div class="bar win"><u class="ok" id="win"></u><i id="winB"></i></div><div class="ends"><span>${t('충전 한계')} <b><span id="v23">—</span> kW</b></span><span>${t('방전 한계')} <b><span id="v22">—</span> kW</b></span></div></div>
+         ${its('P','N',21,'H','M')}</div></div>`)}
+     ${sec('차체 · 자세',`<div class="att"><div class="tilt"><div class="turn" id="tilt" role="img" aria-label="${t('도로 경사')}"><svg viewBox="0 0 475 171.500">${SIDE}</svg></div></div>${it(18)}${it(17)}<div class="tiles">${its(13,14,15)}</div></div>`)}
+     ${sec('온도 · 냉각 · 절연',`<div class="heat"><div class="tc"><b>${t('배터리')}</b><div class="tr"><u id="tCell"></u><i class="sm" id="tPack"></i></div><div class="tv">${tv('L')}${tv('J')}${tv('K')}</div>
+       <b>${t('냉각수')} <small class="note">${t('확인 전')}</small></b><div class="tr"><i class="o" id="tGoal"></i><i id="tBack"></i></div><div class="tv">${tv(27)}${tv(28)}</div>
+       <b>${t('외기')}</b><div class="tr"><i id="tOut"></i></div><div class="tv"><span><b id="vO" style="margin:0">—</b></span></div><span></span><div class="tk">${[-20,0,20,40,60].map(v=>`<span style="left:${tx(v)}%">${num(v)}°</span>`).join('')}</div></div><div class="cool">${its(29,30,31,32)}</div></div>`)}</div>`;
+};
+
+// The page with its nerd mode switch. Off is the plain replay; on borrows its video, map, controls and dials.
+export class NerdReplay extends CarrotReplay{
+  build(){
+    super.build();const $=s=>this.$(s);this.shadowRoot.querySelector('style').after(Object.assign(document.createElement('style'),{textContent:NERD_CSS}));
+    const s=this.nerdBox=document.createElement('div');s.className='split';s.hidden=true;s.innerHTML=nerdPage(k=>this.t(k));
+    $('#body').prepend(s);const L=s.firstChild,box=id=>s.querySelector(`[data-it="${id}"]`);
+    this.moves=[[$('#view'),L],[$('.ctl'),L],[$('#map'),L],[$('.tb'),L],[$('#spdA').closest('.dial'),box('A')],[$('#pw'),box('B')],[$('.g:not(svg)'),box('F')]].map(([n,to])=>{const mark=document.createComment('');n.before(mark);return [n,to,mark]});
+    const b=document.createElement('button');b.className='nm';b.id='nerd';b.setAttribute('role','switch');b.innerHTML=this.t('너드 모드')+'<i></i>';$('#hud').before(b);b.onclick=()=>this.setNerd(!this.nerd,true);
+    this.el={};for(const i of NERD)this.el[i.id]=Object.fromEntries('vbs'.split('').map(k=>[k,s.querySelector(`#${k}${i.id}`)]));
+    this.fig=Object.fromEntries(['steer','knob','ang','angD','tilt','tqN','win','winB','tCell','tPack','tGoal','tBack','tOut','lim'].map(k=>[k,s.querySelector('#'+k)]));for(const k of ['pk','mB','mG'])this.fig[k]=s.querySelector('.'+k);this.fig.fls=[...s.querySelectorAll('.fl')];this.sweeps=[...s.querySelectorAll('.fl .s')].map((e,k)=>[e,SWEEP[k%SWEEP.length][0]]);
+    this.wh=Object.fromEntries(WHEELS.map(k=>{const e=s.querySelector('#w_'+k);return [k,[e,s.querySelector('#p_'+k)]]}));this.trail=document.createElement('canvas');this.trail.hidden=true;$('.scope').prepend(this.trail);
+    this.fit=()=>{$('.wrap').style.setProperty('--z',this.nerd?(innerWidth<1100?1:Math.min(1.6,Math.max(.82,Math.min(innerWidth/2560,innerHeight/1270)))).toFixed(3):1);s.firstChild.style.position='';if(this.nerd&&s.firstChild.offsetHeight>innerHeight-(parseFloat(getComputedStyle(s.firstChild).top)||64))s.firstChild.style.position='static';this.sn=null;this.dirty=true};addEventListener('resize',this.fit);
+    let on=false;try{on=localStorage.getItem(NERD_KEY)==='1'}catch{}this.setNerd(on);
+  }
+  // The video has 20 pictures a second. Drawing all these values at the screen's own rate (up to 120) is too much for a phone.
+  early(){return this.nerd&&performance.now()-(this.at??0)<46}
+  destroy(){removeEventListener('resize',this.fit);super.destroy()}
+  // Borrowed parts glide from the old place to the new one, the rest fades in a little later. Playback goes on.
+  setNerd(on,save){
+    const move=save&&!matchMedia('(prefers-reduced-motion:reduce)').matches,from=move&&this.moves.map(([n])=>n.getBoundingClientRect());this.anims?.forEach(a=>a.cancel());this.anims=[];
+    this.nerd=on;for(const [n,to,mark] of this.moves)on?to.append(n):mark.after(n);
+    this.nerdBox.hidden=!on;this.trail.hidden=!on;this.$('.wrap').classList.toggle('lab',on);this.$('#nerd').setAttribute('aria-checked',on);if(save)try{localStorage.setItem(NERD_KEY,on?'1':'0')}catch{}
+    this.fit();if(this.playing&&this.ready)this.run_(this.v[this.active]); // moving a video pauses it
+    if(this.trip&&this.map)this.map.invalidateSize({animate:false});
+    if(move)this.glide(from,on);
+  }
+  glide(from,on){
+    const ease='cubic-bezier(.22,.8,.24,1)',go=(n,frames,o)=>{const a=n.animate(frames,{duration:460,easing:ease,fill:'backwards',...o});this.anims.push(a);return a},H=innerHeight;
+    this.moves.forEach(([n],i)=>{const a=from[i],b=n.getBoundingClientRect(),box=n.id==='view'||n.classList.contains('dial');if(!b.width)return;
+      if(n.id==='map'||!a.width||(a.bottom<0&&b.bottom<0)||(a.top>H&&b.top>H)){go(n,[{opacity:0},{opacity:1}]);return}
+      const z=n.currentCSSZoom||1,k=box?a.width/b.width:1;go(n,[{transformOrigin:'0 0',transform:`translate(${(a.left-b.left)/z}px,${(a.top-b.top)/z}px) scale(${k})`,...(box?{}:{opacity:.25})},{transformOrigin:'0 0',transform:'none',...(box?{}:{opacity:1})}])});
+    const own=new Set(this.moves.map(m=>m[0])),fresh=on?[...this.nerdBox.querySelectorAll('.sec h3,.drv>.it>.hd,.drv>.it>:is(.sw,.pds),.gl,.tilt,.att>.it,.tiles>.it,.pow>.fig,.mn>.it,.tc,.cool>.it')]:[...this.shadowRoot.querySelectorAll('.inst .rd,.four .c,.m .dt,.m .bar')].filter(e=>e.offsetParent&&!own.has(e));
+    const top=Math.min(...fresh.map(e=>e.getBoundingClientRect().top),1e9);
+    for(const e of fresh){const y=e.getBoundingClientRect().top;if(y<H)go(e,[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:320,delay:110+Math.min(260,(y-top)*.25)})}
+    const w=this.$('.wrap');w.style.overflow='clip';Promise.allSettled(this.anims.map(a=>a.finished)).then(r=>{if(r.every(x=>x.status==='fulfilled'))w.style.overflow=''});
+  }
+  // One value of one item, from the 5 Hz row n of a loaded minute.
+  cellAt(i,c,n){
+    const r=c?.pt?.rows?.[n],at=c?.pt&&(c.at||=Object.fromEntries((c.pt.cols||[]).map((k,x)=>[k,x])));return r?r[at[i.key]]??null:null;
+  }
+  paint(){
+    super.paint();if(!this.nerd)return;const i0=this.minute,c=this.data(i0),prev=i0>0?this.data(i0-1):null,v=this.v[this.active],o=this.trip.parts[i0].off,t=Math.max(0,this.sec-o),n=Math.min(299,Math.floor(t*5+1e-6)),P=this.values(c?.pt?.rows,t),eff=this.efficiency(t),X={},E=(id,x)=>this.ease('x'+id,x),F=this.fig,put=(e,s)=>{if(e.textContent!==s)e.textContent=s};
+    for(const i of NERD){
+      if(i.kind==='own')continue;const e=this.el[i.id],x=X[i.id]=i.key==='eff'?(eff==='regen'?null:eff):this.cellAt(i,c,n)??(/\d/.test(i.id)?null:P[c?.at?.[i.key]]??null);
+      if(i.kind==='gear'){if(e.b.dataset.v!==String(x)){e.b.dataset.v=x;const g=x==='S'||x==='E'?'D':x;for(const b of e.b.children)b.classList.toggle('on',b.dataset.g===g)}continue}
+      if(i.kind==='lamp'){e.b.classList.toggle('on',!!x);e.b.classList.toggle('na',x==null);const s=`${i.label} ${x==null?this.t('기록 없음'):this.t(x?'작동':'꺼짐')}`;if(e.b.getAttribute('aria-label')!==s){e.b.setAttribute('aria-label',s);e.b.title=s}continue}
+      put(e.v,i.kind==='code'?(x==null?'—':BALANCE[x]?this.t(BALANCE[x]):this.t('코드')+' '+x):i.key==='eff'&&eff==='regen'?this.t('회생'):num(x,i.d));if(i.key==='eff')e.v.nextElementSibling.style.display=eff==='regen'?'none':'';
+      if(i.kind==='ped')e.b.style.height=E(i.id,(x||0)/100)*100+'%';
+      else if(i.kind==='pump'){e.b.classList.toggle('on',x>0);if(x>0){this.spin??={};const s=this.spin[i.id]=((this.spin[i.id]||0)+(this.playing?x*.55:0))%360;e.b.lastElementChild.setAttribute('transform',`rotate(${s.toFixed(1)} 12 12)`)}}
+    }
+    // Steering angle from the top of the ring. Left is positive in the log.
+    const a=this.row?.[2]??null,sa=E('ang',(a||0)/540)*540;const sw=Math.max(-359.9,Math.min(359.9,-sa)),sp=d=>{const z=(d-90)*Math.PI/180;return (59+50*Math.cos(z)).toFixed(2)+' '+(59+50*Math.sin(z)).toFixed(2)};F.steer.setAttribute('d',Math.abs(sw)<.3?'':`M${sp(0)}A50 50 0 ${Math.abs(sw)>180?1:0} ${sw>0?1:0} ${sp(sw)}`);F.knob.setAttribute('transform',`rotate(${(-sa).toFixed(1)} 59 59)`);
+    const side=a==null||Math.abs(a)<.5?'':this.t(a>0?'왼쪽':'오른쪽');put(F.ang,a==null?'—':f(Math.abs(a))+'°');put(F.angD,side);F.ang.setAttribute('x',a==null?59:62);F.ang.setAttribute('y',side?60.5:68.5);
+    const ctl=this.control(c,n);for(const k of WHEELS){const [hot,p]=this.wh[k],x=c?.pt?.rows?.[n]?.[c.at?.['brake_'+k]],w=ctl[k];hot.classList.toggle('am',!!w);p.classList.toggle('am',!!w);if(w){hot.style.opacity=E('b'+k,.62);p.style.opacity=1;p.classList.remove('no');put(p,w);continue}hot.style.opacity=E('b'+k,x?Math.min(.66,.18+x/90):0);p.style.opacity=x==null?0:1;p.classList.toggle('no',!x);put(p,`${this.t('제동')} ${f(x)}%`)}
+    F.lim.style.opacity=ctl.motor?1:0;
+    F.tilt.style.transform=`rotate(${(Math.atan(E('slope',(X[18]||0)/20)/5)*180/Math.PI).toFixed(2)}deg)`; // uphill lifts the front, at its real angle
+    // Drive unit: blue while it drives, green while it brakes the car. Backing up turns the sign around.
+    const tq=X[1],back=X.C==='R'?tq>0:tq<0,m=E('tq',Math.max(-1,Math.min(1,(tq||0)/TMAX))),glow=Math.min(1,Math.abs(m)*2.6+(Math.abs(tq)>2?.18:0));F.mB.style.opacity=back?0:glow;F.mG.style.opacity=back?glow:0;this.midBar(F.tqN,m,back);
+    // Power that goes to the motor or comes back from it: what the battery gives without heating and electronics. Torque has to agree.
+    const pm=P[1]==null?0:P[1]-(X.N||0),go=Math.abs(pm)<.8||(tq!=null&&(Math.abs(tq)<2||back!==pm<0))?0:Math.sign(pm);const lit=E('fl',go?1:0);for(const e of F.fls){if(go)e.classList.toggle('re',go<0);e.style.opacity=lit}const mo=go<0||(!go&&back)?F.mG:F.mB;mo.style.opacity=Math.max(+mo.style.opacity,lit*.9);
+    // More power: the light runs faster and gets longer and wider. 100 kW and above is the most.
+    if(go){const now=performance.now(),dt=this.playing?Math.min(.1,(now-(this.flAt||now))/1000):0,g=E('fp',Math.min(1,Math.abs(pm)/100));this.flAt=now;this.flow=((this.flow||0)+dt*(.25+g*1.65))%1;for(const e of F.fls)e.style.setProperty('--w',(4+g*5.5).toFixed(1));
+      for(const [e,w] of this.sweeps){const n=w*(.5+g*.9);e.setAttribute('stroke-dasharray',n.toFixed(1)+' '+(100-n).toFixed(1));const h=(44-w)*.12;e.setAttribute('stroke-dashoffset',(go>0?n+h-this.flow*100:this.flow*100-100-h).toFixed(1))}}
+    const s=E('soc',(X.I||0)/100),q=(p,r,dx,dy)=>`${(p[0]+(r[0]-p[0])*s+dx).toFixed(2)}% ${(p[1]+(r[1]-p[1])*s+dy).toFixed(2)}%`;F.pk.style.opacity=X.I==null?0:.45;
+    F.pk.style.clipPath=`polygon(${q(PACK.rl,PACK.fl,0,0)},${q(PACK.rr,PACK.fr,0,0)},${q(PACK.rr,PACK.fr,2,-2)},78% 60%,72% 72%,54% 92%,${q(PACK.rl,PACK.fl,0,6)})`;
+    const S=CMAX+DMAX,z=CMAX/S*100,kw=P[1],lo=E('wl',(X[23]||0)/S),hi=E('wh',(X[22]||0)/S),w=E('wk',(kw||0)/S);F.win.style.left=z-lo*100+'%';F.win.style.width=(lo+hi)*100+'%';F.winB.style.left=(w<0?z+w*100:z)+'%';F.winB.style.width=Math.abs(w)*100+'%';F.winB.style.borderRadius=w<0?'8px 0 0 8px':'0 8px 8px 0';F.winB.classList.toggle('gr',w<0);
+    const dot=(e,x,id)=>{e.style.opacity=x==null?0:1;if(x!=null)e.style.left=E(id,tx(x)/100)*100+'%'};dot(F.tPack,X.J,'tp');dot(F.tGoal,X[27],'tg');dot(F.tBack,X[28],'tb');dot(F.tOut,X.O,'to');F.tCell.style.opacity=X.L==null||X.K==null?0:1;const c0=E('c0',tx(X.L||0)/100),c1=E('c1',tx(X.K||0)/100);F.tCell.style.left=c0*100+'%';F.tCell.style.width=Math.max(0,c1-c0)*100+'%';
+    this.$('.old').hidden=!c?.pt||'torque_nm' in (c.at||{});
+    const key=i0+'/'+n+'/'+!!c?.pt+!!prev?.pt;if(this.sn===key)return;this.sn=key;const cs=getComputedStyle(this);this.tint=['accent','line-2','ink'].map(k=>cs.getPropertyValue('--o-'+k).trim());
+    const joined=prev&&Math.abs(this.trip.parts[i0-1].started_ms+this.trip.parts[i0-1].duration_s*1000-this.trip.parts[i0].started_ms)<2000?prev:null;
+    for(const i of NERD)if(this.el[i.id].s)this.spark(i,c,joined,n);this.gTrail(c,joined,n);
+  }
+  // The car does not say which wheel ABS or TCS is working on. It does send the real brake pressure and speed of each wheel, and those show it:
+  // TCS brakes a spinning wheel alone while nobody brakes, ABS acts on the wheel that turns slower than the rest or gets less pressure than the one across from it (front to rear differs in normal braking).
+  control(c,n){
+    const R=c?.pt?.rows,at=c?.at,r=R?.[n],o={};if(!r||at?.brake_fl==null)return o;
+    const B=k=>r[at['brake_'+k]]||0,V=k=>r[at[`wheel_${k}_kph`]]||0,pedal=r[at.brake_pct]||0;
+    if(r[at.abs]){const slow=(k,q)=>{const m=Math.max(...WHEELS.map(x=>q[at[`wheel_${x}_kph`]]||0));return m-(q[at[`wheel_${k}_kph`]]||0)>Math.max(1.5,m*.2)},pair={fl:'fr',fr:'fl',rl:'rr',rr:'rl'};
+      for(const k of WHEELS)if([0,1,2].some(j=>R[n-j]?.[at.abs]&&slow(k,R[n-j]))||(B(pair[k])>=3&&B(k)<=B(pair[k])*.5))o[k]=this.t('ABS 개입');return o}
+    let near=false;for(let j=Math.max(0,n-10);j<=Math.min(R.length-1,n+5);j++)if(R[j][at.asr])near=true;
+    if(!pedal)for(const k of WHEELS)if(B(k)>=2&&WHEELS.filter(x=>B(x)<=B(k)*.4).length>=2)o[k]=this.t(near?'TCS 개입':'ESC 개입');
+    if(r[at.asr]){o.motor=true;for(const [k,same] of [['rl','fl'],['rr','fr']]){const d=V(k)-V(same);if(!o[k]&&d>Math.max(1.2,V(same)*.04))o[k]=this.t('TCS 개입')}}
+    return o;
+  }
+  canvas(e){const q=devicePixelRatio*(+getComputedStyle(this.$('.data')).zoom||1),W=Math.round(e.clientWidth*q),H=Math.round(e.clientHeight*q);if(!W)return null;if(e.width!==W||e.height!==H){e.width=W;e.height=H}const x=e.getContext('2d');x.clearRect(0,0,W,H);return [x,W,H,q]}
+  // Where the G ball was during the last 6 seconds.
+  gTrail(c,prev,n){
+    const k=this.canvas(this.trail);if(!k)return;const [x,W,H,q]=k,at=c?.at;if(!at)return;x.strokeStyle=this.tint[0];x.lineWidth=2.4*q;x.lineCap='round';let l=null;
+    for(let j=30;j>=0;j--){const m=n-j,r=m>=0?c.pt?.rows?.[m]:prev?.pt?.rows?.[300+m],a=r?.[at.lat_g],b=r?.[at.lon_g];if(a==null||b==null){l=null;continue}const g=v=>Math.max(-1,Math.min(1,v*80/44))*.423,p=[W*(.5+g(a)),H*(.5-g(b))];if(l){x.globalAlpha=(1-j/31)*.6;x.beginPath();x.moveTo(...l);x.lineTo(...p);x.stroke()}l=p}x.globalAlpha=1;
+  }
+  // The last 60 seconds, fitted to what is visible but never finer than a tenth of the gauge.
+  spark(i,c,prev,n){
+    const e=this.el[i.id].s,k0=e.clientWidth&&this.canvas(e);if(!k0||i.key==='eff')return;const [x,W,H,q]=k0,V=[];
+    for(let k=0;k<300;k++){const m=n-299+k,v=m>=0?this.cellAt(i,c,m):prev?this.cellAt(i,prev,300+m):null;V.push(typeof v==='number'?v:null)}const N=V.filter(v=>v!=null);if(!N.length)return;let a=Math.min(...N),b=Math.max(...N);const gap=Math.max(b-a,((i.hi??1)-(i.lo??0))*.1),mid=(a+b)/2;if(a>=0&&mid-gap/2<0){a=0;b=Math.max(b,gap)}else{a=mid-gap/2;b=mid+gap/2}
+    const pad=2.5*q,Y=v=>H-pad-(v-a)/(b-a)*(H-2*pad),col=this.tint[0],zero=a<0&&b>0?Y(0):H;if(zero<H){x.strokeStyle=this.tint[1];x.lineWidth=q;x.beginPath();x.moveTo(0,zero);x.lineTo(W,zero);x.stroke()}
+    let run=[];const flush=()=>{if(run.length>1){x.beginPath();run.forEach((p,j)=>j?x.lineTo(...p):x.moveTo(...p));x.strokeStyle=col;x.lineWidth=1.6*q;x.lineJoin='round';x.stroke();x.lineTo(run.at(-1)[0],zero);x.lineTo(run[0][0],zero);x.globalAlpha=.16;x.fillStyle=col;x.fill();x.globalAlpha=1}run=[]};
+    for(let k=0;k<300;k++)V[k]==null?flush():run.push([k/299*(W-4*q),Y(V[k])]);const last=run.at(-1);flush();if(last){x.fillStyle=this.tint[2];x.beginPath();x.arc(last[0],last[1],2.3*q,0,7);x.fill()}
+  }
+}
+if(!customElements.get('carrot-replay'))customElements.define('carrot-replay',NerdReplay);
+
+// Which minutes are in HA, for the play buttons of the trip list. Asked once a minute at most.
+export async function replayIndex(card,entry){
+  const now=Date.now();if(card._replayAt&&now-card._replayAt<POLL_MS)return false;card._replayAt=now;
+  const r=await card._hass.fetchWithAuth(API+encodeURIComponent(entry)+'/index');if(!r.ok)return false;
+  const x=(await r.json()).segments.map(s=>[s[1],s[1]+s[2]*1000]),key=x.length+'/'+Math.max(0,...x.map(s=>s[0])),changed=key!==card._replayKey;
+  card._replayKey=key;card._replaySegments=x;return changed;
+}
+export const span=trip=>{const start=Date.parse(trip?.started_at),end=Date.parse(trip?.ended_at)||start+(trip?.duration_s||0)*1000;return end>start?{start,end}:null};
+export function hasReplay(card,trip){const w=span(trip);return !!w&&!!card._replaySegments?.some(([a,b])=>Math.min(b,w.end)-Math.max(a,w.start)>2000)}
+
+const THEME=['ink','muted','faint','line','line-2','bg','surface','surface-2','accent','green','amber','red','r','r-sm','map-filter'];
+export function themeReplay(card){
+  const d=card._replayPage;if(!d)return;const cs=getComputedStyle(card.shadowRoot.querySelector('ha-card')||card);
+  for(const k of THEME)d.style.setProperty('--o-'+k,cs.getPropertyValue('--o-'+k).trim());d.style.fontFamily=cs.fontFamily;d.style.colorScheme=card._hass?.themes?.darkMode?'dark':'light';const page=d.querySelector('carrot-replay');if(page){page.sn=null;page.dirty=true}
+}
+// A page of its own above the dashboard. The back gesture or button of the phone returns to the list.
+export function openReplay(card,lang,entry,trip){
+  const w=span(trip);if(!w||card._replayPage)return;const zone=card._hass?.config?.time_zone||'Asia/Seoul',day=new Date(w.start).toLocaleDateString(lang==='en'?'en-US':'ko-KR',{timeZone:zone,month:'long',day:'numeric',weekday:'long'});
+  const d=card._replayPage=document.createElement('dialog'),player=document.createElement('carrot-replay');d.className='carrot-replay-page';
+  d.style.cssText='position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden auto;overscroll-behavior:contain;background:var(--o-bg);color:var(--o-ink)';themeReplay(card);
+  player.setup(card,lang,entry,{...w,title:day,detail:`${hm(w.start,zone)} – ${hm(w.end,zone)} · ${f((trip.distance_m||0)/1000,1)} km`});
+  const back=()=>card._closeReplay?.(),overflow=document.documentElement.style.overflow;document.documentElement.style.overflow='hidden';
+  card._closeReplay=()=>{globalThis.carrotBack?.set(d,false);card._closeReplay=null;card._replayPage=null;document.documentElement.style.overflow=overflow;player.destroy();d.close();d.remove()};
+  player.addEventListener('back',back);d.addEventListener('cancel',e=>{if(e.target===d){e.preventDefault();back()}});
+  d.append(player);document.body.append(d);d.showModal();globalThis.carrotBack?.set(d,true,back);
+}

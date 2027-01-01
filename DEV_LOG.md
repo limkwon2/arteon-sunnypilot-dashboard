@@ -28,6 +28,15 @@
 
 ---
 
+## 2027-01-02 01:07 KST · Codex Dev ID.4 원본 리플레이 적용 및 브레이크 압력 수정
+
+- `helico717/carrot-ha`의 `be0d8df` 리플레이 JS 원본과 MIT 라이선스를 포함했다(원본 JS blob `a13b18333d63c9b54eb6e34c29e76d6dbd5885ae`). 원본의 기본·너드 레이아웃, 재생 제어, 지도, HUD와 전환 효과를 사용하고 `arteon-carrot-replay.js`가 아테온 세그먼트·HUD·파워트레인 형식을 연결한다. 기존 GPS/HUD 그래프 폴백, 단속 표시, 북마크, Dev 전용 너드 설정을 유지한다.
+- 12/19 개발 아카이브에 이미 녹화된 아날로그 파워트레인 세그먼트 115개를 독립 파일로 복사했다. 대응 아날로그 파일이 없는 219개 구간은 압력이나 0/100%를 만들지 않고 HUD의 작동 여부만 표시할 수 있다. 브레이크 강도는 기록 압력을 기존 60 bar 표시 스케일로 정규화한다. 바퀴 링은 제거했고 확인된 제동 강도로 아테온 휠 재질을 은은하게 채색한다. 차량 전체 압력 기준이다.
+- Dev `ha_dev/preview/`의 `app.js`, `index.html`, `replay-visuals.js`, `arteon-carrot-replay.js`, `carrot-replay.js`, `carrot-replay-LICENSE.txt`만 배포했다. 최종 캐시 `20270102-carrot2`, 백업 `/config/arteon_replay_dev_carrot_backup_20270102_010307`와 `/config/arteon_replay_dev_carrot_polish_backup_20270102_010616`. 운영·HA 수신기·콤마 변경 없음. 차량 데이터 파일은 Git에 포함하지 않았다.
+- JS 구문 및 브레이크·파일 형식 테스트 통과. Dev 12/19 세션 8의 10초 지점 14.1 bar → 24%, 20초 지점 0 bar → 0% 확인. 넓은 화면의 좌우 배치, 412 px 화면의 단일 열, 모드 전환 후 20초 위치와 차량 모델 유지 확인.
+
+---
+
 ## 2027-01-02 00:53 KST · Codex Dev 아테온 리플레이 HUD 및 구동 그래픽
 
 - 영상 위 HUD를 중앙 속도, MAX·단속 제한, 앞차 거리·속도, 깜빡이·BSD·알림, OP·브레이크·가속 막대로 재배치했다. 기존 아테온 카메라 투영을 사용하고 주행 경로 색과 명암을 조정했다. HUD 끄기는 영상 위 계기와 경로를 함께 숨긴다.
