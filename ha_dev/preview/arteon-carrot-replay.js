@@ -1,11 +1,11 @@
 import {CarrotReplay,NerdReplay} from './carrot-replay.js?v=be0d8df'
-import {mountReplayVehicle} from './replay-visuals.js?v=20270102-carrot1'
+import {arteonDriveFigure,arteonSideProfile,mountArteonFigures} from './arteon-replay-figures.js?v=20270102-posture1'
 import {timeCursor} from './replay-cache.js'
 import {replaySpeedTrack,hudSpeedSamples,buildSpeedTrack,speedTracePlot} from './replay-trace.js?v=20261231-mod1'
 
 const PREF='arteon_replay_nerd_dev_v1'
 const ARCHIVE='/api/sunnypilot_arteon/archive/'
-const cols=['t','rpm','gear','boost_bar','pedal_pct','brake_pct','dpf','coolant_c','oil_c','dsg_c','lat_g','lon_g','load_pct','fuel_lph','intake_c','torque_nm','brake_bar']
+const cols=['t','rpm','gear','boost_bar','pedal_pct','brake_pct','dpf','coolant_c','oil_c','dsg_c','lat_g','lon_g','load_pct','fuel_lph','intake_c','torque_nm','brake_bar','slope_pct','mass_kg','yaw_dps','lat_ms2','lon_ms2']
 const number=(v,d=0)=>Number.isFinite(v)?v.toFixed(d):'—'
 const clock=t=>new Date(t).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 const bounded=(v,max)=>Number.isFinite(v)?Math.max(0,Math.min(max,v)):null
@@ -18,28 +18,48 @@ const arcPath=(from,to,radius=73,cx=88,cy=88)=>{
 
 const ICE_LAYOUT=`
  .wrap{font-family:Inter,system-ui,sans-serif;--blue:var(--o-accent)}.lcol .map{height:clamp(180px,24vh,450px)}
- .iceVehicle{height:clamp(185px,24vw,335px)}.iceVehicle canvas,.iceSide canvas{display:block;width:100%;height:100%;min-width:0;min-height:0}
- .iceSide{width:216px;height:112px;background:linear-gradient(transparent 69%,var(--o-accent) 69% 70%,transparent 70%)}
+ .iceVehicle{display:block;width:100%;height:auto;aspect-ratio:49/30;max-height:328px;stroke:none;fill:initial}
+ .iceSide{display:block;width:216px;height:auto;aspect-ratio:324/114;flex:none;stroke-width:1.4}
+ .icePosture{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:7px 18px;flex:1 1 440px;align-items:start}
+ .icePosture .dt strong{font-size:19px}.icePostureMeta{font-size:10px;color:var(--o-muted);margin-top:3px}
  .iceCaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;color:var(--o-muted);font-size:12px}.iceCaption b{color:var(--o-ink)}
  .iceVehicle,.iceSide{min-width:0}.iceVehicleWrap{min-width:0}.iceMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:18px 26px;min-width:0}
  .iceMetrics .bar{margin-top:5px}.iceThermal{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:16px 24px}
  .iceThermal .bar i{background:linear-gradient(90deg,#8bd1ef,#4ebc9a,#f5a978)}.rpHudBinary{opacity:.75}.rpHudBinary[data-on=true]{outline:1px solid #ff6668;outline-offset:2px}
  #kwA{fill:none!important;stroke:var(--o-accent);stroke-width:12;stroke-linecap:round}
  .iceTrend{display:block;width:100%;max-width:220px;height:28px;margin-top:5px}
- @container(max-width:620px){.iceVehicle{height:205px}.iceSide{width:175px;height:96px}.iceMetrics,.iceThermal{gap:12px 16px}}
+ @container(max-width:620px){.iceSide{width:175px}.iceMetrics,.iceThermal{gap:12px 16px}.icePosture{grid-template-columns:repeat(2,minmax(0,1fr))}}
 `
 
 function iceDetails(){
  return `<section class="sec"><h3>바퀴 · 구동</h3><div class="pow">
-  <div class="iceVehicleWrap"><div class="iceVehicle" data-vehicle="drive"></div><div class="iceCaption"><span>엔진 → DSG → 전륜 <b data-vehicle="torque">—</b></span><span>제동 강도 <b data-vehicle="brake">—</b></span></div></div>
+  <div class="iceVehicleWrap">${arteonDriveFigure()}<div class="iceCaption"><span>엔진 → DSG → 전륜 <b data-vehicle="torque">—</b></span><span>전체 제동 강도 <b data-vehicle="brake">—</b></span></div></div>
   <div class="iceMetrics">${gauge('엔진 토크','iceTorque','Nm')}${gauge('터보 부스트','iceBoost','bar')}${gauge('엔진 부하','iceLoad','%')}${gauge('순간 연비','iceEff','km/L')}${label('연료 유량','iceFuel','L/h')}${label('제동 압력','icePressure','bar')}</div>
  </div></section>
- <section class="sec"><h3>차체 · 자세</h3><div class="att"><div class="iceSide" data-vehicle="side"><canvas aria-label="아테온 측면"></canvas></div>
- <div class="iceMetrics"><div class="dt"><small>조향각</small><strong data-vehicle="steer">—</strong></div><div class="dt"><small>횡 G</small><strong data-vehicle="lat">—</strong></div><div class="dt"><small>종 G</small><strong data-vehicle="lon">—</strong></div></div></div></section>
+ <section class="sec"><h3>차체 · 자세</h3><div class="att">${arteonSideProfile()}
+ <div class="icePosture">${label('도로 경사','iceGrade','%')}${label('추정 차량 무게','iceMass','kg')}${label('회전율 (yaw)','iceYaw','°/s')}${label('횡가속도 (차체)','iceLateral','m/s²')}${label('종가속도','iceLongitudinal','m/s²')}</div></div></section>
  <section class="sec"><h3>온도 · DPF</h3><div class="iceThermal">${gauge('냉각수','iceCoolant','°C')}${gauge('엔진오일','iceOil','°C')}${gauge('DSG 오일','iceDsg','°C')}${gauge('흡기','iceIntake','°C')}${label('DPF 재생 후','iceDpf','km')}</div></section>`
 }
 
 export function analogueBrake(bar){return Number.isFinite(bar)?bounded(bar<=.3?0:bar/60*100,100):null}
+
+const firstNumber=(...values)=>values.find(Number.isFinite)??null
+const asAcceleration=(v)=>Number.isFinite(v)?v*9.80665:null
+
+// Estimate the change in direction of travel only where GPS has three nearby moving fixes.
+export function gpsYaw(before,point,after){
+ if(!before||!point||!after)return null
+ const leg=(a,b)=>{
+  const dt=(Date.parse(b.timestamp)-Date.parse(a.timestamp))/1000
+  const y=(b.latitude-a.latitude)*111195,x=(b.longitude-a.longitude)*111195*Math.cos(a.latitude*Math.PI/180)
+  const metres=Math.hypot(x,y)
+  return dt>=1&&dt<=15&&metres>=8&&metres/dt>=2?{dt,heading:Math.atan2(x,y)*180/Math.PI}:null
+ }
+ const incoming=leg(before,point),outgoing=leg(point,after)
+ if(!incoming||!outgoing)return null
+ const yaw=((incoming.heading-outgoing.heading+540)%360-180)/((incoming.dt+outgoing.dt)/2)
+ return Math.abs(yaw)<=90?yaw:null
+}
 
 export function adaptHud(data){
  const rows=Array.isArray(data)?data:data?.frames||[]
@@ -79,19 +99,26 @@ export function makeArteonReplaySource(trip,index,events,getCamera,getDpf){
   return i<0?[]:[[i,second-parts[i].off,'alert',String(e.label||'')]]
  })
  const telem=trip.session_telemetry||[]
- const routeAt=timeCursor(rawRoute.map(p=>(Date.parse(p.timestamp)-start)/1000))
+ const timestamps=rawRoute.map(p=>(Date.parse(p.timestamp)-start)/1000)
+ const routeAt=timeCursor(timestamps)
+ const yawByPoint=rawRoute.map((point,i)=>gpsYaw(rawRoute[i-1],point,rawRoute[i+1]))
  function values(part,data){
   const rows=Array.isArray(data?.rows)?data.rows:[]
   const ptAt=timeCursor(rows.map(r=>r[0]))
+  const named=new Map((data?.cols||[]).map((column,i)=>[column,i]))
   return {cols,rows:Array.from({length:Math.max(1,Math.ceil(part.duration_s*5))},(_,index)=>{
    const t=index/5,second=part.off+t,point=routeAt(second)
    const fallback=telem[point]||{}
    const candidate=rows[ptAt(t+.03)]
    const pt=candidate&&Math.abs(t-candidate[0])<.26?candidate:[]
+   const metric=key=>firstNumber(pt[named.get(key)],fallback[key])
+   const nearest=point+1<timestamps.length&&Math.abs(second-timestamps[point+1])<Math.abs(second-timestamps[point])?point+1:point
+   const yaw=metric('yaw_dps'),estimatedYaw=Math.abs(second-timestamps[nearest])<=4?yawByPoint[nearest]:null
    return [t,pt[1]??fallback.rpm??null,pt[2]??fallback.gear??null,pt[3]??fallback.boost_bar??null,pt[4]??fallback.pedal_pct??null,
     analogueBrake(pt[5]),getDpf?.(second/duration)??null,pt[7]??fallback.coolant_c??null,pt[8]??fallback.oil_c??null,pt[9]??fallback.dsg_c??null,
     pt[10]??fallback.lat_g??null,pt[11]??fallback.lon_g??null,pt[12]??fallback.load_pct??null,pt[6]??fallback.fuel_lph??null,
-    pt[14]??fallback.intake_c??null,pt[13]??fallback.torque_nm??null,Number.isFinite(pt[5])?Math.max(0,pt[5]):null]
+    pt[14]??fallback.intake_c??null,pt[13]??fallback.torque_nm??null,Number.isFinite(pt[5])?Math.max(0,pt[5]):null,
+    metric('slope_pct'),metric('mass_kg'),yaw??estimatedYaw,metric('lat_ms2')??asAcceleration(pt[10]??fallback.lat_g),metric('lon_ms2')??asAcceleration(pt[11]??fallback.lon_g),yaw===null&&Number.isFinite(estimatedYaw)]
   })}
  }
  return {
@@ -146,11 +173,14 @@ class ArteonReplay extends NerdReplay{
   const rpmLabel=$('[data-it="B"] .hd span');rpmLabel.textContent='엔진 회전수';rpmLabel.title='엔진 회전수'
   for(const section of sections.slice(1))section.remove()
   $('.data').insertAdjacentHTML('beforeend',iceDetails())
-  this.iceTrend=[{id:'iceFuel',key:'fuel_lph',lo:0,hi:20},{id:'icePressure',key:'brake_bar',lo:0,hi:60}]
+  this.iceTrend=[{id:'iceFuel',key:'fuel_lph',lo:0,hi:20},{id:'icePressure',key:'brake_bar',lo:0,hi:60},
+   {id:'iceYaw',key:'yaw_dps',lo:-40,hi:40},{id:'iceLateral',key:'lat_ms2',lo:-6,hi:6},{id:'iceLongitudinal',key:'lon_ms2',lo:-6,hi:6}]
   for(const metric of this.iceTrend){
    const graph=document.createElement('canvas');graph.className='iceTrend';graph.setAttribute('aria-hidden','true')
    $('#'+metric.id).closest('.dt').append(graph);this.el[metric.id]={s:graph}
   }
+  const yawSource=document.createElement('div');yawSource.id='iceYawSource';yawSource.className='icePostureMeta'
+  $('#iceYaw').closest('.dt').append(yawSource)
   $('#hbB').parentElement.classList.add('rpHudBinary')
   const button=document.createElement('button')
   button.type='button';button.className='b';button.hidden=true;button.textContent='북마크'
@@ -166,9 +196,9 @@ class ArteonReplay extends NerdReplay{
   super.setNerd(on,false)
   if(save)try{localStorage.setItem(PREF,on?'1':'0')}catch{}
   if(animate)this.glide(before,on)
-  if(on&&this.$('[data-vehicle="drive"]')&&!this.vehicle)this.vehicle=mountReplayVehicle(this.nerdBox)
+  if(on&&this.$('.iceDriveFlow')&&!this.drawFigures)this.drawFigures=mountArteonFigures(this.nerdBox)
  }
- destroy(){this.scan.abort();this.vehicle?.close();this.trip=null;super.destroy()}
+ destroy(){this.scan.abort();this.trip=null;super.destroy()}
  async scanHud(){
   const signal=this.scan.signal,bookmarks=[]
   for(const part of this.source.parts){
@@ -233,7 +263,12 @@ class ArteonReplay extends NerdReplay{
   for(const [id,val,digits,max] of [
    ['iceTorque',q[15],0,400],['iceBoost',q[3],2,2.5],['iceLoad',q[12],0,100],['iceEff',this.efficiency(),1,30],['iceFuel',q[13],1],['icePressure',q[16],1],['iceCoolant',q[7],0,120],['iceOil',q[8],0,130],['iceDsg',q[9],0,120],['iceIntake',q[14],0,80],['iceDpf',q[6],0],
   ]){put(id,number(val,digits));if(max)paintBar(id+'Bar',val??0,max)}
-  this.vehicle?.update({gear,speed,torque:q[15],brake,steer:angle,lat:q[10],lon:q[11],seconds:this.sec})
+  const longitudinal=q[21]??(Number.isFinite(row?.[3])?row[3]:null)
+  for(const [id,value,digits] of [['iceGrade',q[17],1],['iceMass',q[18],0],['iceYaw',q[19],1],['iceLateral',q[20],2],['iceLongitudinal',longitudinal,2]])put(id,number(value,digits))
+  put('iceYawSource',q[22]?'GPS 추정':'')
+  $('#iceGrade').closest('.dt').title=Number.isFinite(q[17])?'':'도로 경사 신호가 기록되지 않았습니다.'
+  $('#iceMass').closest('.dt').title=Number.isFinite(q[18])?'':'차량 중량 추정 신호가 기록되지 않았습니다.'
+  this.drawFigures?.({gear,speed,torque:q[15],brake,seconds:this.sec,grade:q[17]})
   const n=Math.min(299,Math.max(0,Math.floor((this.sec-this.trip.parts[this.minute].off)*5)))
   const key=this.minute+'/'+n+'/'+Boolean(c?.pt)
   if(key!==this.sn&&c?.pt){
