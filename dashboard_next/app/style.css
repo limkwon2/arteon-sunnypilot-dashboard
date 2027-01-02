@@ -303,3 +303,5 @@ button,input{font:inherit;color:inherit;letter-spacing:inherit}button{border:0;b
 .btn[aria-busy=true]:after{content:'';width:13px;height:13px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:turn .7s linear infinite}
 @media(prefers-reduced-motion:reduce){.sk,.wait i,.buf,.btn[aria-busy=true]:after,.jbGrid.busy .jbList:after{animation-duration:1.6s!important}}
 @media(max-width:380px){.legend.two{grid-template-columns:1fr}.jb .bar2>.acts{gap:6px}.jb .bar2>.acts .btn{flex:1;min-width:0;padding:0 8px;font-size:13px}}
+/* 당겨서 새로고침 */
+.pull{position:fixed;z-index:60;left:50%;top:-46px;width:40px;height:40px;margin-left:-20px;border-radius:50%;display:grid;place-items:center;pointer-events:none;background:var(--raised);box-shadow:0 6px 20px rgba(0,0,0,.28);color:var(--sub)}.pull.go{color:var(--accent)}

@@ -1,6 +1,7 @@
 import marks from './lib/brand.js'
 import {$,$$,icon,api,S,today,count,calm,wait,isDev,isPreview} from './core.js'
 import {speedcamSheet} from './speedcam.js'
+import {enablePull,restore} from './pull.js'
 import car from './car.js'
 import carDev from './car_dev.js'
 import tripsDev from './trips_dev.js'
@@ -72,6 +73,7 @@ S.day=today()
 await poll();main.innerHTML=wait(4)
 // 오늘 주행이 없으면 마지막으로 달린 날을 연다.
 try{S.trips=await api.trips();if(S.trips.length&&!S.trips.some(t=>t.day===S.day))S.day=S.trips[0].day}catch{}
+restore();enablePull()
 await show()
 setInterval(poll,15000);document.addEventListener('visibilitychange',poll)
 
