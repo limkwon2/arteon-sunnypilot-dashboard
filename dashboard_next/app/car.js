@@ -1,0 +1,59 @@
+// 차량: 3D, 남은 연료, 주요 수치, 주차 위치, 최근 주행
+import {$,icon,api,S,num,km,unit,hm,dur,ago,today,dayLabel,roll,count,makeMap,pts,css,dot,esc} from './core.js'
+const DOORS={door_driver_open:['운전석','FL'],door_passenger_open:['조수석','FR'],door_rear_driver_open:['뒷좌석 왼쪽','RL'],door_rear_passenger_open:['뒷좌석 오른쪽','RR'],trunk_open:['트렁크','boot']}
+const SKY=c=>c===0?['sun','맑음']:c<3?['cloud-sun','구름 조금']:c===3?['cloud','흐림']:c<50?['cloud-fog','안개']:c<70?['cloud-rain','비']:c<80?['cloud-snow','눈']:c<85?['cloud-rain','소나기']:c<90?['cloud-snow','눈']:['cloud-rain','뇌우']
+export default async function car({el,go,alive,on}){
+  el.innerHTML=`<div class="hero">
+    <div class="heroText"><div class="title"><h1>Arteon</h1><span id="state" class="state"></span></div>
+      <div id="fuel"></div></div>
+    <div class="stage"><div id="car3d"></div><div class="loading3d" id="load3d"><i></i><span>3D 모델 불러오는 중</span></div>
+      <div class="stageTop"><span id="sky" class="tag" hidden></span><span id="doors" class="tag"></span></div>
+      <div class="stageTools"><button class="round" id="lamp" aria-label="라이트" aria-pressed="false">${icon('lightbulb')}</button><button class="round" id="home" aria-label="처음 시점으로">${icon('rotate-3d')}</button></div></div></div>
+  <div class="strip" id="strip"></div>
+  <div class="pair"><button class="place" id="park"></button><button class="place" id="last"></button></div>`
+  const last=S.trips[0],model={drive:false,speed:0,op:false,light:false};let ctl,range=null,maps=[],line='',lamp=null
+  model.progress=p=>{const s=$('#load3d span',el);if(s&&p<1)s.textContent=`3D 모델 불러오는 중 ${Math.round(p*100)}%`}
+  import('./lib/vehicle.js').then(m=>alive()&&m.vehicle($('#car3d',el),model)).then(c=>{if(!c)return;if(!alive())return c.dispose();ctl=c;$('#load3d',el)?.remove();on(()=>c.dispose())}).catch(e=>{console.error(e);const l=$('#load3d',el);if(l)l.innerHTML='<span>3D 모델을 표시할 수 없어요</span>'})
+  $('#home',el).onclick=()=>ctl?.home()
+  $('#lamp',el).onclick=e=>{lamp=!model.light;model.light=lamp;e.currentTarget.ariaPressed=String(lamp);ctl?.update()}
+
+  const draw=live=>{
+    const v=live?.values||{},drive=!!(live?.online&&v.driving),open=Object.keys(DOORS).filter(k=>v[k])
+    const st=!live?.online?['off','오프라인']:drive?['drive','주행 중']:['park','주차 중']
+    $('#state',el).className='state '+st[0];$('#state',el).innerHTML=`<i></i>${st[1]}`
+    const pct=v.fuel_level_pct,low=pct!=null&&pct<=12
+    const sub=drive?`${v.enabled?'주행 보조 켜짐':'직접 운전 중'} · ${num(v.speed_kph)} km/h`:last?`주차 ${ago(last.ended_at)} 경과`:''
+    const key=[pct,v.fuel_liters,range].join()
+    if(line!==key){const first=!line;line=key
+      $('#fuel',el).innerHTML=`<label>남은 연료</label><div class="huge">${first?roll(pct):`<span>${num(pct)}</span>`}<sup>%</sup></div>
+        <p class="range">주행가능거리 <b>${range&&v.fuel_liters!=null?`약 ${num(Math.round(v.fuel_liters*range/10)*10)} km`:'—'}</b></p>
+        <div class="bar ${low?'low':''}"><i style="width:${pct??0}%"></i></div><p class="sub"><span>${num(v.fuel_liters,1)} / ${num(v.fuel_max_liters)} L</span><span id="since"></span></p>`;count($('#fuel',el))}
+    $('#since',el).textContent=sub
+    $('#doors',el).className='tag '+(open.length?'warn':'');$('#doors',el).innerHTML=open.length?`${icon('door-open')}${open.map(k=>DOORS[k][0]).join(', ')} 열림`:`${icon('check')}모두 닫힘`
+    for(const [k,[,p]] of Object.entries(DOORS))model[p]=!!v[k]
+    model.drive=drive;model.speed=v.speed_kph||0;model.op=!!v.enabled;if(lamp==null){model.light=!!v.low_beam_on;$('#lamp',el).ariaPressed=String(model.light)}ctl?.update()
+    const t=S.trips.filter(x=>x.day===today()),d=t.reduce((a,x)=>a+x.distance_m,0)
+    const cells=drive?[['속도',num(v.speed_kph),'km/h',`${esc(v.gear)} · ${num(v.engine_rpm)} rpm`],['순간연비',v.fuel_rate_lph>.05&&v.speed_kph>=5?num(Math.min(99.9,v.speed_kph/v.fuel_rate_lph),1):'—','km/L',`${num(v.fuel_rate_lph,1)} L/h`],['12V 배터리',num(v.aux_voltage,2),'V','충전 중'],['냉각수',num(v.coolant_temp_c),'°C',`엔진오일 ${num(v.engine_oil_temp_c)} °C`]]
+      :[['총 주행거리',num(v.odometer_km),'km',`외기 ${num(v.outside_temp_c)} °C`],['오늘 주행',num(d/1000,1),'km',t.length?`${t.length}회 · ${dur(t.reduce((a,x)=>a+x.duration_s,0))}`:'주행 없음'],['12V 배터리',num(v.aux_voltage,2),'V',v.measured_at?`${hm(v.measured_at)} 측정`:''],['DPF 재생까지',v.dpf_regen_active?'재생 중':num(v.dpf_remaining_km),v.dpf_regen_active?'':'km',v.dpf_since_regen_km!=null?`재생 후 ${num(v.dpf_since_regen_km)} km`:'']]
+    const wh=$('#where',el);if(wh){wh.textContent=drive?'현재 위치':'주차 위치';$('#when',el).textContent=drive?'':last?`${dayLabel(last.day,false)} ${hm(last.ended_at)} 주차`:''}
+    $('#strip',el).innerHTML=cells.map(([a,b,u,c])=>`<div><label>${a}</label><strong>${unit(b,u)}</strong><p>${c}</p></div>`).join('')
+  }
+  const v=S.live?.values||{},pos=v.latitude!=null?[v.latitude,v.longitude]:null
+  $('#park',el).innerHTML=`<div class="art"></div><div class="tx"><label>${icon('map-pin')}<span id="where"></span></label><strong id="addr">${pos?'주소 찾는 중':'위치 없음'}</strong><p id="when"></p></div><span class="goIc">${icon('arrow-right')}</span>`
+  $('#last',el).innerHTML=`<div class="art"></div><div class="tx"><label>${icon('route')}최근 주행</label><strong>${last?km(last.distance_m)+' km':'기록 없음'}</strong><p>${last?`${hm(last.started_at)} – ${hm(last.ended_at)} · ${dur(last.duration_s)}`:''}</p></div><span class="goIc">${icon('arrow-right')}</span>`
+  draw(S.live)
+  $('#park',el).onclick=()=>{if(last){S.day=last.day;S.trip=last.id;S.parking=true}go('trips')}
+  $('#last',el).onclick=()=>{if(last){S.day=last.day;S.trip=last.id}go('trips')}
+  // 글자가 왼쪽을 덮으므로 표시할 지점을 오른쪽으로 민다.
+  if(pos){const h=$('#park .art',el),m=makeMap(h,{still:true,fit:m=>{m.setView(pos,16,{animate:false});m.panBy([-h.clientWidth*.22,0],{animate:false})}});m.setView(pos,16);dot(pos,css('--accent'),8).addTo(m);maps.push(m)
+    api.address(...pos).then(a=>{if(alive())$('#addr',el).textContent=a.name||a.address||'주소를 찾지 못했어요'}).catch(()=>{if(alive())$('#addr',el).textContent='주소를 찾지 못했어요'})
+    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${pos[0].toFixed(2)}&longitude=${pos[1].toFixed(2)}&current=temperature_2m,weather_code&timezone=auto`).then(r=>r.json()).then(j=>{if(!alive())return;const [i,t]=SKY(j.current.weather_code),e=$('#sky',el);e.hidden=false;e.innerHTML=`${icon(i)}${t} ${Math.round(j.current.temperature_2m)}°`}).catch(()=>{})}
+  if(last)api.day(last.day).then(a=>{const t=a.find(x=>x.id===last.id),p=t&&pts(t);if(!alive()||!p?.length)return
+    const h=$('#last .art',el),fit=m=>m.fitBounds(p,{paddingTopLeft:[h.clientWidth*.46,22],paddingBottomRight:[30,22],animate:false}),m=makeMap(h,{still:true,fit});fit(m)
+    L.polyline(p,{weight:4,color:css('--accent'),interactive:false}).addTo(m);dot(p[0],css('--good')).addTo(m);dot(p.at(-1),css('--accent')).addTo(m);maps.push(m)}).catch(()=>{})
+  on(()=>maps.forEach(m=>m.remove()))
+  // 주행가능거리: 최근에 달린 날들의 실제 연비로 계산한다.
+  const days=[...new Set(S.trips.map(t=>t.day))].slice(0,5)
+  Promise.all(days.map(d=>api.insights(d).catch(()=>null))).then(a=>{const ok=a.filter(x=>x?.km_per_l&&x.fuel_liters),l=ok.reduce((s,x)=>s+x.fuel_liters,0);if(!alive()||!l)return;range=ok.reduce((s,x)=>s+x.fuel_covered_km,0)/l;draw(S.live)})
+  return {live:draw}
+}

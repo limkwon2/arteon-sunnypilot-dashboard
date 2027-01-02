@@ -64,7 +64,7 @@ test_auto_refuel:
 
 check_consumables_alert:
   name: Check Consumables Alert
-  description: 소모품 교체 주기 도달(기본 95% 이상) 항목을 확인하여 HA 및 휴대폰 알림을 발송합니다.
+  description: 차계부 소모품 중 교체 주기에 가까운(기본 95% 이상) 항목을 확인하여 HA 및 휴대폰 알림을 발송합니다. 거리와 기간 중 먼저 도래한 기준을 사용합니다.
   fields:
     threshold_pct:
       name: Threshold (%)

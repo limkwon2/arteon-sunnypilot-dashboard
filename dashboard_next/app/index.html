@@ -1,0 +1,14 @@
+<!doctype html><html lang="ko" class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Arteon</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="lib/leaflet.css"><link rel="stylesheet" href="style.css">
+<script>const t=localStorage.getItem('arteon-theme');document.documentElement.classList.toggle('dark',t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches)</script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script><script src="lib/leaflet.js"></script></head>
+<body>
+<div id="sim" hidden></div>
+<header class="top">
+  <strong class="brand"><img data-brand="sun" alt=""><span>sunnypilot</span><i>×</i><img data-brand="ha" alt="Home Assistant"><span class="haName">Home Assistant</span></strong>
+  <small id="live"></small><span class="grow"></span>
+  <button id="net" class="chip"></button><button id="theme" class="round" aria-label="밝기 전환"></button><button id="settings" class="round" aria-label="단속 설정"></button>
+</header>
+<nav id="nav" aria-label="화면 이동"><i class="glide"></i></nav>
+<main id="main"><div class="wait first" role="status" aria-label="불러오는 중"><i></i><i></i><i></i></div></main>
+<script type="module" src="app.js"></script></body></html>

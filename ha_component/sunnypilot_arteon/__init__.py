@@ -21,9 +21,11 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
+
+from .consumables import Consumables, Unavailable
 
 DOMAIN = "sunnypilot_arteon"
 _LOGGER = logging.getLogger(__name__)
@@ -803,187 +805,33 @@ class SunnyPilotArchiveView(HomeAssistantView):
         return web.Response(body=body, content_type="application/json", headers=hdrs)
 
 
-CARROT_JOURNAL_DB = Path("/config/carrot_ha/vehicle_journal/journal-d5ec9e6c-15ca-4521-a153-97504a955997.sqlite3")
-CONSUMABLES_CFG_PATH = DATA_DIR / "consumables_config.json"
-
-DEFAULT_CONSUMABLES: list[dict[str, Any]] = [
-    {"id": "engine_oil", "name": "엔진오일 교환", "keywords": ["엔진오일"], "interval_km": 10000, "interval_months": 12, "enabled": True},
-    {"id": "fuel_filter", "name": "연료필터", "keywords": ["연료필터"], "interval_km": 30000, "interval_months": 24, "enabled": True},
-    {"id": "dsg_oil", "name": "DSG 미션오일", "keywords": ["미션 오일", "미션오일"], "interval_km": 60000, "interval_months": 48, "enabled": True},
-    {"id": "cabin_filter", "name": "에어컨 필터 (항균)", "keywords": ["에어컨필터", "에어컨 필터", "항균필터"], "interval_km": 15000, "interval_months": 12, "enabled": True},
-    {"id": "tires", "name": "타이어", "keywords": ["타이어"], "interval_km": 50000, "interval_months": 36, "enabled": True},
-    {"id": "wiper", "name": "와이퍼 블레이드", "keywords": ["와이퍼"], "interval_km": 20000, "interval_months": 12, "enabled": True},
-    {"id": "brake_pad_front", "name": "브레이크 패드 (앞)", "keywords": ["브레이크 패드", "브레이크패드"], "interval_km": 40000, "interval_months": 36, "enabled": True},
-    {"id": "brake_fluid", "name": "브레이크 오일", "keywords": ["브레이크 오일", "브레이크오일"], "interval_km": 40000, "interval_months": 24, "enabled": True},
-    {"id": "drive_belt", "name": "구동벨트 · 워터펌프", "keywords": ["구동벨트", "겉벨트"], "interval_km": 80000, "interval_months": 60, "enabled": True},
-    {"id": "adblue", "name": "요소수", "keywords": ["요소수"], "interval_km": 12000, "interval_months": 12, "enabled": False},
-]
+JOURNAL_KEY = "journal-d5ec9e6c-15ca-4521-a153-97504a955997"
 
 
-def _load_consumables_sync() -> dict[str, Any]:
-    import sqlite3
-
-    cfg: dict[str, Any] = {}
-    if CONSUMABLES_CFG_PATH.exists():
-        try:
-            raw_cfg = json.loads(CONSUMABLES_CFG_PATH.read_text(encoding="utf-8"))
-            if isinstance(raw_cfg, dict):
-                cfg = raw_cfg
-        except Exception:
-            cfg = {}
-
-    current_odo: float | None = None
-    state_file = LIVE_DIR / "state.json"
-    if state_file.exists():
-        try:
-            st = json.loads(state_file.read_text(encoding="utf-8"))
-            odo_val = (st.get("values") or {}).get("odometer_km")
-            if odo_val is not None:
-                current_odo = round(float(odo_val), 1)
-        except Exception:
-            pass
-
-    records: list[dict[str, Any]] = []
-    if CARROT_JOURNAL_DB.exists():
-        try:
-            con = sqlite3.connect(f"file:{CARROT_JOURNAL_DB}?mode=ro", uri=True, timeout=3.0)
-            try:
-                rows = con.execute(
-                    """
-                    SELECT e.accounting_date, e.category, e.subcategory, e.actual_krw, e.memo, m.odometer_km, r.extra_json
-                    FROM expenses e
-                    JOIN records r ON r.vehicle_id=e.vehicle_id AND r.id=e.record_id
-                    LEFT JOIN mobility m ON m.vehicle_id=e.vehicle_id AND m.record_id=e.record_id
-                    WHERE r.status='active' AND e.category IN ('maintenance','tuning')
-                    ORDER BY e.accounting_date DESC
-                    """
-                ).fetchall()
-                for r in rows:
-                    ext = json.loads(r[6]) if r[6] else {}
-                    inp = ext.get("input") or {}
-                    loc = (inp.get("location") or ext.get("location") or {}).get("name")
-                    odo = inp.get("odometer_km") if inp.get("odometer_km") is not None else r[5]
-                    odo_num = float(odo) if odo is not None else None
-                    if odo_num is not None and (current_odo is None or odo_num > current_odo):
-                        current_odo = odo_num
-                    tags = inp.get("consumable_tags") or ext.get("consumable_tags") or []
-                    records.append({
-                        "date": r[0],
-                        "category": r[1],
-                        "subcategory": r[2] or "",
-                        "krw": r[3],
-                        "memo": r[4] or "",
-                        "odo_km": odo_num,
-                        "location": loc or "",
-                        "tags": [str(t) for t in tags if t] if isinstance(tags, list) else [],
-                    })
-            finally:
-                con.close()
-        except Exception:
-            pass
-
-    now_kst = datetime.now(KST).date()
-    items_out: list[dict[str, Any]] = []
-    user_items = cfg.get("items") if isinstance(cfg.get("items"), dict) else {}
-
-    for base in DEFAULT_CONSUMABLES:
-        cid = base["id"]
-        u = user_items.get(cid) if isinstance(user_items.get(cid), dict) else {}
-        matched = None
-        kws = [k.lower() for k in base["keywords"]]
-        for rec in records:
-            if rec["tags"]:
-                if cid in rec["tags"]:
-                    matched = rec
-                    break
-                continue
-            hay = f"{rec['subcategory']} {rec['memo']}".lower()
-            if any(k in hay for k in kws):
-                matched = rec
-                break
-
-        interval_km = u.get("interval_km", base["interval_km"])
-        interval_months = u.get("interval_months", base["interval_months"])
-        enabled = bool(u.get("enabled", base["enabled"]))
-        last_date = matched["date"] if matched else None
-        journal_odo = matched["odo_km"] if matched else None
-        custom_odo = u.get("baseline_odo_km")
-        last_odo = float(custom_odo) if custom_odo is not None else journal_odo
-
-        elapsed_months: int | None = None
-        if last_date:
-            try:
-                d0 = datetime.strptime(last_date[:10], "%Y-%m-%d").date()
-                elapsed_months = max(0, (now_kst.year - d0.year) * 12 + (now_kst.month - d0.month) - (1 if now_kst.day < d0.day else 0))
-            except Exception:
-                pass
-
-        used_km: float | None = None
-        if last_odo is not None and current_odo is not None:
-            used_km = max(0.0, round(current_odo - last_odo, 1))
-
-        items_out.append({
-            "id": cid,
-            "name": base["name"],
-            "enabled": enabled,
-            "interval_km": int(interval_km) if interval_km is not None else 0,
-            "interval_months": int(interval_months) if interval_months is not None else 0,
-            "last_date": last_date,
-            "last_odo_km": last_odo,
-            "journal_odo_km": journal_odo,
-            "baseline_odo_km": float(custom_odo) if custom_odo is not None else None,
-            "last_location": matched["location"] if matched else "",
-            "last_memo": matched["memo"] if matched else "",
-            "used_km": used_km,
-            "elapsed_months": elapsed_months,
-        })
-
-    return {
-        "current_odo_km": current_odo,
-        "items": items_out,
-        "updated_at": datetime.now(KST).isoformat(timespec="seconds"),
-    }
-
-
-def _save_consumables_sync(payload: dict[str, Any]) -> dict[str, Any]:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    incoming = payload.get("items") if isinstance(payload.get("items"), dict) else {}
-    valid_ids = {b["id"] for b in DEFAULT_CONSUMABLES}
-    cleaned: dict[str, Any] = {}
-    for cid, row in incoming.items():
-        if cid not in valid_ids or not isinstance(row, dict):
-            continue
-        entry: dict[str, Any] = {}
-        if "enabled" in row:
-            entry["enabled"] = bool(row["enabled"])
-        if "interval_km" in row and row["interval_km"] is not None:
-            entry["interval_km"] = max(0, min(500000, int(row["interval_km"])))
-        if "interval_months" in row and row["interval_months"] is not None:
-            entry["interval_months"] = max(0, min(240, int(row["interval_months"])))
-        if "baseline_odo_km" in row:
-            val = row["baseline_odo_km"]
-            entry["baseline_odo_km"] = None if val in (None, "") else max(0.0, min(1000000.0, float(val)))
-        cleaned[cid] = entry
-    tmp = CONSUMABLES_CFG_PATH.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"items": cleaned}, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(CONSUMABLES_CFG_PATH)
-    return _load_consumables_sync()
+def _journal_runtime(hass: HomeAssistant) -> dict[str, Any]:
+    """The Arteon in the Carrot HA vehicle journal; empty until Carrot HA is loaded."""
+    manager = hass.data.get("carrot_ha_journal_manager")
+    return (manager.get(JOURNAL_KEY) if manager else None) or (hass.data.get("carrot_ha") or {}).get(JOURNAL_KEY) or {}
 
 
 class SunnyPilotConsumablesView(HomeAssistantView):
-    """Consumables replacement interval tracker backed by carrot_ha & user config."""
+    """Replacement intervals, read from and written to the Carrot HA vehicle journal."""
 
     url = "/api/sunnypilot_arteon/consumables"
     name = "api:sunnypilot_arteon:consumables"
     requires_auth = False
 
-    def __init__(self, relay: TerminalRelay) -> None:
+    def __init__(self, relay: TerminalRelay, items: Consumables) -> None:
         self.relay = relay
+        self.items = items
 
     async def get(self, request: web.Request) -> web.Response:
         if not _verify_cookie(self.relay.cookie_secret, request.cookies.get("sp_arteon_sess")):
             return web.Response(status=401, text="Unauthorized")
-        res = await asyncio.to_thread(_load_consumables_sync)
+        try:
+            res = await asyncio.to_thread(self.items.load, _journal_runtime(self.relay.hass).get("journal"))
+        except Unavailable as error:
+            return web.json_response({"message": str(error)}, status=503)
         return web.json_response(res, headers={"Cache-Control": "private, no-cache"})
 
     async def post(self, request: web.Request) -> web.Response:
@@ -995,7 +843,12 @@ class SunnyPilotConsumablesView(HomeAssistantView):
             return web.Response(status=400, text="Invalid JSON")
         if not isinstance(body, dict):
             return web.Response(status=400, text="Invalid payload")
-        res = await asyncio.to_thread(_save_consumables_sync, body)
+        try:
+            res = await asyncio.to_thread(self.items.save, _journal_runtime(self.relay.hass).get("journal"), body)
+        except Unavailable as error:
+            return web.json_response({"message": str(error)}, status=503)
+        except ValueError as error:
+            return web.json_response({"message": str(error)}, status=400)
         return web.json_response(res, headers={"Cache-Control": "private, no-cache"})
 
 
@@ -1356,7 +1209,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.http.register_view(SunnyPilotLiveView(relay))
     hass.http.register_view(SunnyPilotMediaView(relay))
     hass.http.register_view(SunnyPilotArchiveView(relay))
-    hass.http.register_view(SunnyPilotConsumablesView(relay))
+    consumables = Consumables(DATA_DIR)
+    hass.http.register_view(SunnyPilotConsumablesView(relay, consumables))
     hass.http.register_view(SunnyPilotSpeedcamConfigView(relay))
     hass.http.register_view(SunnyPilotCustomCamsView(relay))
     hass.http.register_view(SunnyPilotSimLogView(relay))
@@ -1445,9 +1299,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         if already and not force:
             return
 
-        jmgr = hass.data.get("carrot_ha_journal_manager")
-        carrot_data = hass.data.get("carrot_ha") or {}
-        arteon_rt = (jmgr.get("journal-d5ec9e6c-15ca-4521-a153-97504a955997") if jmgr else None) or carrot_data.get("journal-d5ec9e6c-15ca-4521-a153-97504a955997") or {}
+        arteon_rt = _journal_runtime(hass)
         journal = arteon_rt.get("journal")
 
         recorded = False
@@ -1593,69 +1445,15 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         cooldown_days = int(call.data.get("cooldown_days", 7))
         force = bool(call.data.get("force", False))
 
-        def _evaluate_and_mark() -> list[dict[str, Any]]:
-            data = _load_consumables_sync()
-            state_path = DATA_DIR / "consumables_alert_state.json"
-            state_map: dict[str, Any] = {}
-            if state_path.exists():
-                try:
-                    raw = json.loads(state_path.read_text(encoding="utf-8"))
-                    if isinstance(raw, dict):
-                        state_map = raw
-                except Exception:
-                    state_map = {}
-
-            today_d = datetime.now(KST).date()
-            due_lines: list[dict[str, Any]] = []
-            for it in data.get("items") or []:
-                if not it.get("enabled", True):
-                    continue
-                used_km = it.get("used_km")
-                iv_km = it.get("interval_km") or 0
-                el_mo = it.get("elapsed_months")
-                iv_mo = it.get("interval_months") or 0
-                pct: float | None = None
-                detail = ""
-                if used_km is not None and iv_km > 0:
-                    pct = (float(used_km) / float(iv_km)) * 100.0
-                    rem = float(iv_km) - float(used_km)
-                    detail = f"{round(used_km):,}/{iv_km:,} km" + (f" (+{round(abs(rem)):,} km 초과)" if rem <= 0 else f" ({round(rem):,} km 남음)")
-                elif el_mo is not None and iv_mo > 0:
-                    pct = (float(el_mo) / float(iv_mo)) * 100.0
-                    rem_m = int(iv_mo) - int(el_mo)
-                    detail = f"{el_mo}/{iv_mo}개월" + (f" (+{abs(rem_m)}개월 초과)" if rem_m <= 0 else f" ({rem_m}개월 남음)")
-                if pct is None or pct < threshold_pct:
-                    continue
-
-                cid = it["id"]
-                prev = state_map.get(cid) if isinstance(state_map.get(cid), dict) else {}
-                should_send = force
-                if not should_send:
-                    last_dt_str = prev.get("last_date")
-                    last_pct = float(prev.get("last_pct") or 0)
-                    if not last_dt_str:
-                        should_send = True
-                    elif last_pct < 100.0 <= pct:
-                        should_send = True
-                    else:
-                        try:
-                            d_last = datetime.strptime(last_dt_str, "%Y-%m-%d").date()
-                            if (today_d - d_last).days >= cooldown_days:
-                                should_send = True
-                        except Exception:
-                            should_send = True
-                if should_send:
-                    due_lines.append({"id": cid, "name": it["name"], "pct": round(pct), "detail": detail})
-                    state_map[cid] = {"last_date": today_d.isoformat(), "last_pct": round(pct, 1)}
-
-            if due_lines:
-                DATA_DIR.mkdir(parents=True, exist_ok=True)
-                tmp = state_path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(state_map, ensure_ascii=False, indent=2), encoding="utf-8")
-                tmp.replace(state_path)
-            return due_lines
-
-        due = await hass.async_add_executor_job(_evaluate_and_mark)
+        try:
+            due, over = await hass.async_add_executor_job(
+                consumables.due, _journal_runtime(hass).get("journal"), threshold_pct, cooldown_days, force)
+        except Unavailable as error:
+            _LOGGER.warning("Consumables alert skipped: %s", error)
+            return
+        if not over:
+            # Everything was replaced; an earlier notice no longer applies.
+            await hass.services.async_call("persistent_notification", "dismiss", {"notification_id": "arteon_consumables_alert"})
         if not due:
             return
         lines = [f"• {d['name']} ({d['pct']}% · {d['detail']})" for d in due]
@@ -1748,6 +1546,25 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     await _sync_arteon_tracker()
 
+    async def _report_odometer() -> None:
+        """The journal counts the distance since a replacement with the odometer this car last sent."""
+        report = getattr(hass.data.get("carrot_ha_journal_manager"), "report_odometer", None)
+        if report:
+            report(JOURNAL_KEY, await hass.async_add_executor_job(consumables.odometer))
+
+    async def _link_consumables(_event=None) -> None:
+        """Move the earlier settings into the journal as soon as Carrot HA is ready."""
+        await _report_odometer()
+        try:
+            await hass.async_add_executor_job(consumables.load, _journal_runtime(hass).get("journal"))
+        except Unavailable as error:
+            _LOGGER.warning("Consumables are not connected to the journal: %s", error)
+
+    if hass.is_running:
+        await _link_consumables()
+    else:
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _link_consumables)
+
     async def _idle_watchdog() -> None:
         while True:
             await asyncio.sleep(10)
@@ -1757,6 +1574,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 pass
             try:
                 await _sync_arteon_tracker()
+            except Exception:
+                pass
+            try:
+                await _report_odometer()
             except Exception:
                 pass
 
