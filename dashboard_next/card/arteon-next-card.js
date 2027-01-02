@@ -1,5 +1,5 @@
 // 아테온 새 디자인 카드. 기존 아테온 카드와 따로 등록한다.
-const VERSION='20270102-5',SESSION_MS=3*3600e3
+const VERSION='20270102-6',SESSION_MS=3*3600e3
 class ArteonNextCard extends HTMLElement{
   setConfig(c){this._config=c||{}}
   set hass(h){this._hass=h;if(!this._built)this._build()}

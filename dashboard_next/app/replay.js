@@ -100,7 +100,12 @@ function player(el,t,index,open,go){
     for(const [e,i] of [['cool',7],['oil',8],['dsg',9]]){T('#'+e,r[i]==null?'—':num(r[i])+' °C');q('#'+e+'B').style.width=TEMP(r[i],0,130)+'%'}
     T('#eco',r[6]==null||k==null?'—':k<5?'0.0':r[6]>.05?num(Math.min(99.9,k/r[6]),1):'99.9');T('#boost',num(r[3],2));T('#torque',num(r[13]));T('#load',num(r[12]));T('#intake',num(r[14]))
     if(nerd)np.draw({row:r,rows:pt,prev,off,sec,shift,speed:k,angle,cols,frac:sec/duration,playing,hud:hrows})}
-  if(dev){const b=q('#nerdBtn'),c=q('#nerdB'),lay=()=>{b.ariaChecked=c.ariaPressed=String(nerd);q('#nerd').hidden=!nerd;q('.rp').classList.toggle('on',nerd);np.again()};lay();b.onclick=c.onclick=()=>{nerd=!nerd;localStorage.setItem('arteon-nerd',nerd?'1':'0');lay();sync()}}
+  let unfit=null
+  if(dev){const b=q('#nerdBtn'),c=q('#nerdB'),lay=()=>{b.ariaChecked=c.ariaPressed=String(nerd);q('#nerd').hidden=!nerd;q('.rp').classList.toggle('on',nerd);np.again();fit()},fit=()=>{const r=q('.rp'),l=q('.rpL');
+    // 너드 모드는 값이 많아 화면 크기에 맞춰 전체를 줄이거나 키운다.
+    r.style.setProperty('--z',innerWidth<1100?1:Math.min(1.6,Math.max(.82,Math.min(innerWidth/2560,innerHeight/1270))).toFixed(3))
+    // 왼쪽 칸이 화면보다 길면 고정하지 않는다. 고정하면 아래쪽을 볼 수 없다.
+    l.style.position='';if(nerd&&getComputedStyle(l).position==='sticky'&&l.offsetHeight>innerHeight-parseFloat(getComputedStyle(l).top))l.style.position='static'};lay();addEventListener('resize',fit);unfit=()=>removeEventListener('resize',fit);b.onclick=c.onclick=()=>{nerd=!nerd;localStorage.setItem('arteon-nerd',nerd?'1':'0');lay();sync()}}
   function seek(s){sec=Math.min(duration,Math.max(0,s));last=performance.now();sync(true)}
   function play(on){if(on&&sec>=duration-.1)sec=0;playing=on;last=performance.now();const i=icon(on?'pause':'play');q('#play').innerHTML=i;q('#play').ariaLabel=on?'일시 정지':'재생';q('#bigPlay').hidden=on;if(!on)v.pause();else{sync(true)}}
   const tick=now=>{if(!alive)return;if(playing&&now-ui>=50){const d=Math.min(.3,(now-last)/1000);last=ui=now;if(!have.has(part?.i)||v.error)sec=Math.min(duration,sec+d*rate);else if(pending==null&&!v.seeking)sec=Math.min(duration,part.sec+Math.min(59.99,v.currentTime));sync();if(sec>=duration)play(false)}raf=requestAnimationFrame(tick)}
@@ -140,5 +145,5 @@ function player(el,t,index,open,go){
   // 영상 조각을 기다리는 동안 표시한다. 잠깐 걸리는 것은 보이지 않게 한다.
   let late=0;const buf=setInterval(()=>{const w=have.has(part?.i)&&!v.error&&(v.seeking||v.readyState<(playing?3:2));late=w?late+1:0;q('#buf').hidden=late<2},150)
   sync(true);raf=requestAnimationFrame(tick)
-  return()=>{alive=false;clearInterval(buf);cancelAnimationFrame(raf);hud?.close();np&&np.close();drop(v);drop(standby);map.remove();removeEventListener('keydown',keys);removeEventListener('themechange',themed);document.removeEventListener('visibilitychange',hide)}
+  return()=>{alive=false;clearInterval(buf);cancelAnimationFrame(raf);hud?.close();np&&np.close();unfit?.();drop(v);drop(standby);map.remove();removeEventListener('keydown',keys);removeEventListener('themechange',themed);document.removeEventListener('visibilitychange',hide)}
 }
