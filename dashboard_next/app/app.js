@@ -1,5 +1,5 @@
 import marks from './lib/brand.js'
-import {$,$$,icon,api,S,today,count,calm,wait,isDev,isPreview} from './core.js'
+import {$,$$,icon,api,S,today,count,calm,wait,isDev,isPreview,saveLast,loadLast} from './core.js'
 import {speedcamSheet} from './speedcam.js'
 import {enablePull,restore} from './pull.js'
 import car from './car.js'
@@ -68,11 +68,13 @@ paintTheme()
 let fake=null
 async function poll(){
   if(document.hidden&&S.live)return
-  try{const s=await api.state();S.live=fake?fake(structuredClone(s)):s}catch{if(S.live)S.live={...S.live,online:false}}
+  try{const s=await api.state();S.live=fake?fake(structuredClone(s)):s;saveLast(s)}catch{S.live=S.live?{...S.live,online:false}:S.old.live}
   S.got.live=true
   head();view?.live?.(S.live)
 }
 S.day=today()
+// 지난번 값으로 먼저 그리고, 새 값이 오면 바꾼다.
+S.old=loadLast();S.trips=S.old.trips
 restore();show()
 // 서버가 한꺼번에 몰린 요청에 느려지므로 가벼운 것부터 차례로 받는다: 상태, 마지막 주행, 연비, 전체 목록
 const first=poll(),within=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(r,ms))]),left=new Promise(r=>addEventListener('hashchange',r,{once:true}))

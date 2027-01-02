@@ -53,6 +53,13 @@ const parts=t=>each(Array.from({length:Math.max(1,Math.ceil(t.duration_s/60))},(
 
 /* 주행 목록. 경로까지 받으면 크므로 지난 날짜의 요약은 이 기기에 저장한다. 위치는 저장하지 않는다. */
 const KEEP='arteon-next-days-1'
+// 다음에 열 때 먼저 보여 줄 지난 값. 위치, 문 열림, 주행 여부는 지난 값이 오해를 주므로 저장하지 않는다.
+const LAST='arteon-next-last-1',LAST_KEYS=['fuel_level_pct','fuel_liters','odometer_km','aux_voltage','measured_at','dpf_remaining_km','dpf_since_regen_km']
+export function saveLast(s){try{if(s?.values)localStorage.setItem(LAST,JSON.stringify(Object.fromEntries(LAST_KEYS.map(k=>[k,s.values[k]]).filter(x=>x[1]!=null))))}catch{}}
+export function loadLast(){
+  const read=k=>{try{return JSON.parse(localStorage.getItem(k))||null}catch{return null}},v=read(LAST),days=read(KEEP)
+  return {live:v&&Object.keys(v).length?{old:true,online:false,values:v}:null,trips:days?Object.values(days).flat().filter(t=>t?.started_at).sort((a,b)=>a.started_at<b.started_at?1:-1):[]}
+}
 const brief=({route,...t},d)=>({id:t.id,started_at:t.started_at,ended_at:t.ended_at,distance_m:t.distance_m,duration_s:t.duration_s,day:d,points:route?.length||0})
 // 차량 탭에 필요한 것만 먼저 받는다: 마지막으로 달린 날의 주행과 최근 날짜들.
 const dayList=async()=>(await get('live/trips.json?day=dates')).slice().sort().reverse()
