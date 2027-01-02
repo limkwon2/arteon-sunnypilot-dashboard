@@ -9,6 +9,7 @@ Reads completed segments from /data/media/0/realdata/ (read-only, never modifies
 """
 from __future__ import annotations
 
+import gzip
 import json
 import math
 import os
@@ -21,6 +22,11 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+
+try:
+    from mqb_extra import scan_extra
+except Exception:
+    scan_extra = None
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = Path(os.getenv("SP_COLLECTOR_CONFIG", str(BASE_DIR / "config.json")))
@@ -123,6 +129,119 @@ def remux_qcamera(ts_path: Path, out_mp4: Path) -> bool:
         return False
 
 
+
+# === AUTO HD FCAMERA CLIP HELPER (added 2026-12-30) ===
+HD_QUOTA_PATH = Path("/data/sunnypilot-collector/hd_quota.json")
+HD_MAX_PER_DAY = int(os.getenv("SP_HD_MAX_PER_DAY", "15"))
+V2_DB_PATH = Path("/data/sunnypilot-collector/kr_speedcams_v2.sqlite3")
+
+def _hd_quota_allow() -> bool:
+    today = time.strftime("%Y-%m-%d")
+    try:
+        q = json.loads(HD_QUOTA_PATH.read_text(encoding="utf-8")) if HD_QUOTA_PATH.exists() else {}
+    except Exception:
+        q = {}
+    return int(q.get(today, 0)) < HD_MAX_PER_DAY
+
+def _hd_quota_inc() -> None:
+    today = time.strftime("%Y-%m-%d")
+    try:
+        q = json.loads(HD_QUOTA_PATH.read_text(encoding="utf-8")) if HD_QUOTA_PATH.exists() else {}
+    except Exception:
+        q = {}
+    q = {today: int(q.get(today, 0)) + 1}
+    try:
+        HD_QUOTA_PATH.write_text(json.dumps(q), encoding="utf-8")
+    except Exception:
+        pass
+
+def _has_db_cam_near(lat: float, lon: float, radius_m: float = 550.0) -> bool:
+    if not V2_DB_PATH.exists() or not lat or not lon:
+        return False
+    try:
+        dlat = radius_m / 111320.0
+        dlon = radius_m / (111320.0 * max(0.2, math.cos(math.radians(lat))))
+        conn = sqlite3.connect(f"file:{V2_DB_PATH}?mode=ro", uri=True, timeout=3)
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM cams_raw WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1",
+                (lat - dlat, lat + dlat, lon - dlon, lon + dlon),
+            ).fetchone()
+            return row is not None
+        finally:
+            conn.close()
+    except Exception:
+        return False
+
+def _detect_hd_trigger_sec(hud_rows: list, trip_meta: dict) -> tuple[float, float] | None:
+    if not hud_rows:
+        return None
+    # Track A: explicit userBookmark -> exact +-30s (60s total)
+    for r in hud_rows:
+        e = r[17] if len(r) > 17 and isinstance(r[17], dict) else {}
+        if "userBookmark" in str(e.get("alertType") or ""):
+            return (float(r[0]) - 30.0, 60.0)
+    # Track B: vCruise drop >= 15 kph while driving >= 65 kph -> +-12s (24s total)
+    s1 = [(float(r[0]), float(r[1] or 0), float((r[17] if len(r)>17 and isinstance(r[17],dict) else {}).get("vCruise") or 0))
+          for r in hud_rows[::20] if r[1] is not None]
+    for i in range(5, len(s1)):
+        t_cur, spd_cur, vc_cur = s1[i]
+        vc_prev = s1[i - 5][2]
+        if vc_prev >= 85 and vc_cur > 0 and (vc_prev - vc_cur) >= 15 and spd_cur >= 65:
+            pts = (trip_meta or {}).get("points") or (trip_meta or {}).get("route") or []
+            if pts:
+                mid = pts[min(len(pts) - 1, max(0, int(len(pts) * (t_cur / 60.0))))]
+                if _has_db_cam_near(float(mid.get("latitude") or 0), float(mid.get("longitude") or 0)):
+                    return None
+            return (t_cur - 12.0, 24.0)
+    return None
+
+def extract_fcamera_hd(hevc_path: Path, out_mp4: Path, start_s: float, dur_s: float = 60.0) -> bool:
+    if not hevc_path.exists():
+        return False
+    # Support prev/next adjacent segment concat for +-30s windows crossing 0s or 60s boundaries
+    seg_dir = hevc_path.parent
+    parts = seg_dir.name.split("--")
+    files = []
+    ss = float(start_s)
+    if len(parts) >= 3 and parts[-1].isdigit():
+        seg_num = int(parts[-1])
+        prefix = "--".join(parts[:-1])
+        if ss < 0.0 and seg_num > 0:
+            prev_f = seg_dir.parent / f"{prefix}--{seg_num - 1}" / "fcamera.hevc"
+            if prev_f.exists():
+                files.append(prev_f)
+                ss = 60.0 + ss
+            else:
+                ss = 0.0
+        files.append(hevc_path)
+        if float(start_s) + dur_s > 60.0:
+            next_f = seg_dir.parent / f"{prefix}--{seg_num + 1}" / "fcamera.hevc"
+            if next_f.exists():
+                files.append(next_f)
+    else:
+        files = [hevc_path]
+    ss = max(0.0, ss)
+    inp = str(files[0]) if len(files) == 1 else ("concat:" + "|".join(str(f) for f in files))
+    try:
+        res = subprocess.run(
+            [
+                "nice", "-n", "19", "ffmpeg", "-y", "-loglevel", "error",
+                "-r", "20", "-i", inp,
+                "-ss", f"{ss:.1f}", "-t", f"{dur_s:.1f}",
+                "-vf", "scale=1280:-2",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
+                "-pix_fmt", "yuv420p", "-threads", "2",
+                "-movflags", "+faststart", str(out_mp4),
+            ],
+            timeout=240,
+            check=False,
+        )
+        return res.returncode == 0 and out_mp4.exists() and out_mp4.stat().st_size > 20_000
+    except Exception:
+        return False
+# === END AUTO HD FCAMERA CLIP HELPER ===
+
 def _downsample_xyz(line_msg, step: int = 2) -> list[int]:
     if line_msg is None or not getattr(line_msg, "x", None):
         return []
@@ -181,7 +300,24 @@ def parse_qlog(qlog_path: Path, *, use_rlog=True) -> tuple[list, dict]:
             samples.setdefault(w, []).append((mono, getattr(msg, w)))
         elif w in ("gpsLocationExternal", "gpsLocation") and (t_rel - last_gps_t) >= 0.95:
             g = msg.gpsLocationExternal if w == "gpsLocationExternal" else msg.gpsLocation
-            if g.latitude and g.longitude:
+            acc = float(getattr(g, "horizontalAccuracy", 0.0) or 0.0)
+            if getattr(g, "hasFix", True) and g.latitude and g.longitude and (acc <= 0.0 or acc <= 35.0):
+                lat, lon = round(float(g.latitude), 6), round(float(g.longitude), 6)
+                if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (abs(lat) < 1.0 and abs(lon) < 1.0):
+                    continue
+                spd_mps = max(0.0, round(float(getattr(g, "speed", 0.0) or 0.0), 2))
+                if prev_latlon is not None:
+                    dlat = math.radians(lat - prev_latlon[0])
+                    dlon = math.radians(lon - prev_latlon[1])
+                    a = math.sin(dlat / 2) ** 2 + math.cos(math.radians(prev_latlon[0])) * math.cos(math.radians(lat)) * math.sin(dlon / 2) ** 2
+                    step_m = 6371000.0 * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+                    dt_gps = max(1.0, t_rel - last_gps_t) if last_gps_t >= 0 else 1.0
+                    prev_spd = route_pts[-1]["speed_mps"] if route_pts else 0.0
+                    vmax = max(spd_mps, prev_spd)
+                    max_step = 15.0 if vmax < 0.8 else max(30.0, (vmax * 1.8 + 12.0) * dt_gps)
+                    if step_m > max_step:
+                        continue
+                    dist_m += step_m
                 last_gps_t = t_rel
                 ts_ms = getattr(g, "unixTimestampMillis", 0) or 0
                 iso = (
@@ -192,14 +328,7 @@ def parse_qlog(qlog_path: Path, *, use_rlog=True) -> tuple[list, dict]:
                 if t0_wall is None:
                     t0_wall = iso
                 t1_wall = iso
-                lat, lon = round(float(g.latitude), 6), round(float(g.longitude), 6)
-                if prev_latlon is not None:
-                    dlat = math.radians(lat - prev_latlon[0])
-                    dlon = math.radians(lon - prev_latlon[1])
-                    a = math.sin(dlat / 2) ** 2 + math.cos(math.radians(prev_latlon[0])) * math.cos(math.radians(lat)) * math.sin(dlon / 2) ** 2
-                    dist_m += 6371000.0 * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
                 prev_latlon = (lat, lon)
-                spd_mps = round(float(getattr(g, "speed", 0.0) or 0.0), 2)
                 route_pts.append({
                     "latitude": lat,
                     "longitude": lon,
@@ -314,6 +443,145 @@ def parse_qlog(qlog_path: Path, *, use_rlog=True) -> tuple[list, dict]:
     return hud_rows, meta
 
 
+def parse_rlog_powertrain(rlog_path: Path, hz: int = 5) -> dict | None:
+    """Extract compact 5Hz VW MQB powertrain + sensor time-series from rlog.zst."""
+    if "/data/openpilot" not in sys.path:
+        sys.path.insert(0, "/data/openpilot")
+    from bisect import bisect_right
+    from openpilot.tools.lib.logreader import LogReader
+    from opendbc.can.parser import CANParser
+
+    msgs = [
+        ("Motor_04", 1), ("Motor_07", 1), ("Motor_11", 1), ("Motor_12", 1),
+        ("Motor_20", 1), ("Getriebe_11", 1), ("Getriebe_14", 1),
+        ("ESP_02", 1), ("ESP_05", 1), ("WBA_03", 1), ("OBD_01", 1),
+    ]
+    target_ids = {167, 168, 173, 257, 262, 263, 289, 913, 916, 968, 1600}
+    parser = CANParser("vw_mqb", msgs, 1)
+    sigs = {k: [] for k in (
+        "rpm", "selector", "tgear", "wgear", "boost", "pedal", "brake", "fuel_lph",
+        "coolant_c", "oil_c", "dsg_c", "lat_g", "lon_g", "load_pct", "torque_nm", "intake_c",
+    )}
+    t0 = t_max = None
+    prev_kvs = prev_kvs_t = None
+    last_sample_t = -1.0
+
+    for m in LogReader(str(rlog_path)):
+        if m.which() != "can":
+            continue
+        t = m.logMonoTime / 1e9
+        frames = [(a.address, a.dat, a.src) for a in m.can if a.src == 1 and len(a.dat) == 8 and a.address in target_ids]
+        if not frames:
+            continue
+        if t0 is None:
+            t0 = t
+        t_max = t
+        parser.update([(m.logMonoTime, frames)])
+        if t - last_sample_t < (1.0 / max(1, hz) - 0.02):
+            continue
+        last_sample_t = t
+        vl = parser.vl
+
+        m12 = vl.get("Motor_12") or {}
+        if m12.get("MO_QBit_Drehzahl_01", 0) == 0 and m12.get("MO_Drehzahl_01") is not None:
+            sigs["rpm"].append((t, round(float(m12["MO_Drehzahl_01"]))))
+
+        g11 = vl.get("Getriebe_11") or {}
+        fs = g11.get("GE_Fahrstufe")
+        if fs is not None:
+            sel = {5: "P", 6: "R", 7: "N", 8: "D", 9: "S", 10: "E", 13: "T", 14: "T"}.get(int(fs))
+            if sel:
+                sigs["selector"].append((t, sel))
+        if g11.get("GE_Zielgang") is not None:
+            sigs["tgear"].append((t, int(g11["GE_Zielgang"])))
+
+        w3 = vl.get("WBA_03") or {}
+        if w3.get("WBA_eing_Gang_02") is not None:
+            sigs["wgear"].append((t, int(w3["WBA_eing_Gang_02"])))
+
+        m4 = vl.get("Motor_04") or {}
+        if m4.get("MO_Ladedruck") is not None:
+            sigs["boost"].append((t, round(float(m4["MO_Ladedruck"]) - 1.0, 2)))
+        kvs = m4.get("MO_KVS")
+        if kvs is not None:
+            if prev_kvs is not None and prev_kvs_t is not None and (t - prev_kvs_t) >= 0.5:
+                dk = kvs - prev_kvs
+                if dk < 0:
+                    dk += 32768.0
+                dt = t - prev_kvs_t
+                if 0 <= dk < 5000 and dt > 0:
+                    sigs["fuel_lph"].append((t, round((dk / 1e6) / (dt / 3600.0), 2)))
+                prev_kvs, prev_kvs_t = kvs, t
+            elif prev_kvs is None:
+                prev_kvs, prev_kvs_t = kvs, t
+
+        m20 = vl.get("Motor_20") or {}
+        if m20.get("MO_Fahrpedalrohwert_01") is not None:
+            sigs["pedal"].append((t, round(float(m20["MO_Fahrpedalrohwert_01"]), 1)))
+
+        e5 = vl.get("ESP_05") or {}
+        if e5.get("ESP_Bremsdruck") is not None:
+            sigs["brake"].append((t, round(float(e5["ESP_Bremsdruck"]), 1)))
+
+        m7 = vl.get("Motor_07") or {}
+        if m7.get("MO_QBit_Kuehlmittel_Temp", 0) == 0 and m7.get("MO_Kuehlmittel_Temp") is not None:
+            sigs["coolant_c"].append((t, round(float(m7["MO_Kuehlmittel_Temp"]), 1)))
+        if m7.get("MO_QBit_Oel_Temp", 0) == 0 and m7.get("MO_Oel_Temp") is not None:
+            sigs["oil_c"].append((t, round(float(m7["MO_Oel_Temp"]), 1)))
+        if m7.get("MO_QBit_Ansaugluft_Temp", 0) == 0 and m7.get("MO_Ansaugluft_Temp") is not None:
+            sigs["intake_c"].append((t, round(float(m7["MO_Ansaugluft_Temp"]), 1)))
+
+        g14 = vl.get("Getriebe_14") or {}
+        if g14.get("GE_Sumpftemperatur") is not None:
+            sigs["dsg_c"].append((t, round(float(g14["GE_Sumpftemperatur"]), 1)))
+
+        e2 = vl.get("ESP_02") or {}
+        if e2.get("ESP_Querbeschleunigung") is not None:
+            sigs["lat_g"].append((t, round(float(e2["ESP_Querbeschleunigung"]), 2)))
+        if e2.get("ESP_Laengsbeschl") is not None:
+            sigs["lon_g"].append((t, round(float(e2["ESP_Laengsbeschl"]) / 9.80665, 2)))
+
+        o1 = vl.get("OBD_01") or {}
+        if o1.get("OBD_Calc_Load_Val") is not None:
+            sigs["load_pct"].append((t, round(float(o1["OBD_Calc_Load_Val"]), 1)))
+
+        m11 = vl.get("Motor_11") or {}
+        if m11.get("MO_Mom_Ist_Summe") is not None:
+            sigs["torque_nm"].append((t, round(float(m11["MO_Mom_Ist_Summe"]))))
+
+    if t0 is None or t_max is None or not any(sigs.values()):
+        return None
+    dur = min(65.0, max(1.0, t_max - t0))
+    n = int(round(dur * hz)) + 1
+
+    def at(key: str, qt: float, max_age: float = 1.5):
+        arr = sigs[key]
+        if not arr:
+            return None
+        i = bisect_right(arr, qt, key=lambda x: x[0]) - 1
+        return arr[i][1] if i >= 0 and (qt - arr[i][0]) <= max_age else None
+
+    rows = []
+    for i in range(n):
+        rt = round(i / hz, 2)
+        qt = t0 + rt
+        sel = at("selector", qt)
+        wg = at("wgear", qt)
+        tg = at("tgear", qt)
+        if sel in ("D", "S", "E", "T") and (wg is not None and 1 <= int(wg) <= 7):
+            gear_str = f"{sel}{int(wg)}"
+        elif sel in ("D", "S", "E", "T") and (tg is not None and 1 <= int(tg) <= 7):
+            gear_str = f"{sel}{int(tg)}"
+        else:
+            gear_str = sel
+        rows.append([
+            rt, at("rpm", qt), gear_str, at("boost", qt), at("pedal", qt), at("brake", qt), at("fuel_lph", qt),
+            at("coolant_c", qt, 5.0), at("oil_c", qt, 5.0), at("dsg_c", qt, 5.0),
+            at("lat_g", qt), at("lon_g", qt), at("load_pct", qt), at("torque_nm", qt), at("intake_c", qt, 5.0),
+        ])
+    return {"hz": hz, "rows": rows}
+
+
 def publish_route_trip(device_id: str, upload_url: str, token: str, route_id: str) -> None:
     with sqlite3.connect(STATE_DB, timeout=15) as db:
         rows = db.execute(
@@ -367,19 +635,49 @@ def scan_once() -> None:
     if not token:
         return
     now = time.time()
-    dirs = sorted([d for d in REALDATA_DIR.iterdir() if d.is_dir() and SEG_RE.match(d.name)])
-    wifi = is_wifi_connected()
-
-    for idx, seg_dir in enumerate(dirs):
-        m = SEG_RE.match(seg_dir.name)
+    parsed_dirs = []
+    max_seg_by_route: dict[str, int] = {}
+    for d in REALDATA_DIR.iterdir():
+        if not d.is_dir():
+            continue
+        m = SEG_RE.match(d.name)
         if not m:
             continue
-        route_id, seg_str = m.group(1), m.group(2)
-        seg_num = int(seg_str)
+        rid, s_str = m.group(1), m.group(2)
+        s_num = int(s_str)
+        parsed_dirs.append((rid, s_num, s_str, d))
+        if s_num > max_seg_by_route.get(rid, -1):
+            max_seg_by_route[rid] = s_num
+
+    parsed_dirs.sort(key=lambda item: (item[0], item[1]))
+    wifi = is_wifi_connected()
+    try:
+        is_onroad = IS_ONROAD_PARAM.exists() and IS_ONROAD_PARAM.read_text(encoding="utf-8", errors="ignore").strip() == "1"
+    except Exception:
+        is_onroad = False
+
+    for route_id, seg_num, seg_str, seg_dir in parsed_dirs:
         seg_key = seg_dir.name
 
-        # Skip newest directory if recently modified (still actively recording)
-        if idx == len(dirs) - 1 and (now - seg_dir.stat().st_mtime) < 25:
+        # Check newest file mtime inside seg_dir (dir mtime alone does not update on file appends)
+        try:
+            newest_mtime = seg_dir.stat().st_mtime
+            for child in seg_dir.iterdir():
+                try:
+                    st_m = child.stat().st_mtime
+                    if st_m > newest_mtime:
+                        newest_mtime = st_m
+                except OSError:
+                    pass
+        except OSError:
+            continue
+
+        is_latest_in_route = (seg_num == max_seg_by_route.get(route_id, -1))
+        age_s = now - newest_mtime
+        if is_latest_in_route:
+            if (is_onroad and age_s < 75.0) or (not is_onroad and age_s < 20.0):
+                continue
+        elif age_s < 8.0:
             continue
 
         qcam = seg_dir / "qcamera.ts"
@@ -414,7 +712,7 @@ def scan_once() -> None:
         if qlog.exists() and not is_uploaded(seg_key, "hud.json"):
             try:
                 hud_rows, meta = parse_qlog(qlog)
-                hud_bytes = json.dumps(hud_rows, separators=(",", ":")).encode("utf-8")
+                hud_bytes = gzip.compress(json.dumps(hud_rows, separators=(",", ":")).encode("utf-8"), compresslevel=6)
                 if post_bytes(
                     upload_url,
                     token,
@@ -438,6 +736,42 @@ def scan_once() -> None:
                             ),
                         )
                     changed_trip = True
+                    try:
+                        fcam = seg_dir / "fcamera.hevc"
+                        if fcam.exists() and not is_uploaded(seg_key, "fcamera_hd.mp4") and _hd_quota_allow():
+                            hd_trig = _detect_hd_trigger_sec(hud_rows, meta)
+                            if hd_trig is not None:
+                                hd_start, hd_dur = hd_trig
+                                tmp_hd = Path(f"/tmp/sp_hd_{route_id[:8]}_{seg_num}.mp4")
+                                if extract_fcamera_hd(fcam, tmp_hd, hd_start, hd_dur):
+                                    ok_hd = post_bytes(
+                                        upload_url, token,
+                                        {"target": "segment", "route": route_id, "seg": seg_str, "file": "fcamera_hd.mp4"},
+                                        tmp_hd.read_bytes(), "video/mp4",
+                                    )
+                                    tmp_hd.unlink(missing_ok=True)
+                                    if ok_hd:
+                                        mark_uploaded(seg_key, "fcamera_hd.mp4")
+                                        _hd_quota_inc()
+                    except Exception as hd_err:
+                        print(f"[HD_ERR] {seg_key}: {hd_err}", flush=True)
+            except Exception as hud_err:
+                print(f"[HUD_ERR] {seg_key}: {hud_err}", flush=True)
+
+        rlog = seg_dir / "rlog.zst"
+        if rlog.exists() and not is_uploaded(seg_key, "pt.json"):
+            try:
+                pt_data = parse_rlog_powertrain(rlog)
+                if pt_data:
+                    pt_bytes = gzip.compress(json.dumps(pt_data, separators=(",", ":")).encode("utf-8"), compresslevel=6)
+                    if post_bytes(
+                        upload_url,
+                        token,
+                        {"target": "segment", "route": route_id, "seg": seg_str, "file": "pt.json"},
+                        pt_bytes,
+                        "application/json",
+                    ):
+                        mark_uploaded(seg_key, "pt.json")
             except Exception:
                 pass
 
@@ -461,6 +795,11 @@ def main() -> None:
             scan_once()
         except Exception:
             pass
+        if scan_extra:
+            try:
+                scan_extra(sys.modules[__name__])
+            except Exception as ext_err:
+                print(f"[EXT_ERR] {ext_err}", flush=True)
         time.sleep(SCAN_INTERVAL_S)
 
 

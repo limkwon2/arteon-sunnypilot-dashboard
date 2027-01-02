@@ -679,7 +679,7 @@ class SunnyPilotMediaView(HomeAssistantView):
     async def get(self, request: web.Request, filename: str) -> web.StreamResponse:
         if not _verify_cookie(self.relay.cookie_secret, request.cookies.get("sp_arteon_sess")):
             return web.Response(status=401, text="Unauthorized")
-        if not (filename.endswith(".mp4") or filename.endswith(".hud.json") or filename.endswith(".pt.json")):
+        if not (filename.endswith(".mp4") or filename.endswith(".hud.json") or filename.endswith(".pt.json") or filename.endswith(".ext.json")):
             return web.Response(status=404, text="Not Found")
 
         fpath = _safe_child_path(MEDIA_DIR, filename)

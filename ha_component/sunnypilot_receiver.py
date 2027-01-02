@@ -557,12 +557,12 @@ class ReceiverHandler(http.server.BaseHTTPRequestHandler):
             if not re.fullmatch(r"[0-9]{1,8}", seg):
                 self._send_json(400, {"error": "invalid_seg"})
                 return
-            if fname not in ("qlog.zst", "qcamera.ts", "qcamera.mp4", "fcamera_hd.mp4", "hud.json", "pt.json"):
+            if fname not in ("qlog.zst", "qcamera.ts", "qcamera.mp4", "fcamera_hd.mp4", "hud.json", "pt.json", "ext.json"):
                 self._send_json(400, {"error": "unsupported_file"})
                 return
             dest = SEG_DIR / route / seg
             dest.mkdir(parents=True, exist_ok=True)
-            if fname in ("hud.json", "pt.json"):
+            if fname in ("hud.json", "pt.json", "ext.json"):
                 save_bytes = raw_body if raw_body[:2] == b"\x1f\x8b" else gzip.compress(body, compresslevel=6)
                 save_name = fname + ".gz"
             else:
@@ -571,9 +571,9 @@ class ReceiverHandler(http.server.BaseHTTPRequestHandler):
             tmp = dest / (save_name + ".tmp")
             tmp.write_bytes(save_bytes)
             tmp.replace(dest / save_name)
-            if fname in ("qcamera.mp4", "fcamera_hd.mp4", "hud.json", "pt.json"):
+            if fname in ("qcamera.mp4", "fcamera_hd.mp4", "hud.json", "pt.json", "ext.json"):
                 route_short = route[:8]
-                ext = ".mp4" if fname == "qcamera.mp4" else ("_hd.mp4" if fname == "fcamera_hd.mp4" else (".hud.json.gz" if fname == "hud.json" else ".pt.json.gz"))
+                ext = ".mp4" if fname == "qcamera.mp4" else ("_hd.mp4" if fname == "fcamera_hd.mp4" else f".{fname}.gz")
                 w_dst = MEDIA_WWW_DIR / f"{route_short}_{seg}{ext}"
                 w_tmp = MEDIA_WWW_DIR / f"{route_short}_{seg}{ext}.tmp"
                 w_tmp.write_bytes(save_bytes)
@@ -614,7 +614,7 @@ def prune_retention_and_archive(now: float) -> None:
             try:
                 if not f.is_file():
                     continue
-                if f.name.startswith("pt.json"):
+                if f.name.startswith(("pt.json", "ext.json")):
                     continue  # Keep 5Hz powertrain stats permanently
                 if (now - f.stat().st_mtime) > NAS_MEDIA_RETENTION_S:
                     f.unlink(missing_ok=True)

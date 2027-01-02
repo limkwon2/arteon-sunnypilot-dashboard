@@ -28,6 +28,17 @@
 
 ---
 
+## 2027-01-02 · MQB 추가 신호 36종 소급 수집 (Claude Code)
+
+- **내용**: 콤마가 남긴 원본 로그(rlog)에서 네 바퀴 속도, 목표 기어, 클러치, 발전기, 토크, 연료 사용량, DPF, 경고등 등을 5Hz로 뽑아 조각마다 `ext.json`으로 올린다. 지난 주행도 로그가 남아 있으면 채운다. 차에는 아무 신호도 보내지 않는다.
+- **동작**: 업로더가 주차 중에만 오래된 조각부터 한 개씩 `nice 19` 별도 프로세스로 분석한다. 주행이 시작되면 멈추고 다음 주차 때 이어서 한다.
+- **파일**: `integration/mqb_extra.py`(신규), `integration/test_mqb_extra.py`(신규), `integration/sunnypilot_uploader.py`(콤마에서 쓰던 최신본 + 호출 10줄), `ha_component/sunnypilot_receiver.py`, `ha_component/sunnypilot_arteon/__init__.py`(`ext.json` 수신·보관·제공).
+- **HA 반영**: 수신부 교체·재기동과 HA Core 재시작 완료(사용자 승인). 이전 파일은 `/config/sunnypilot_arteon_backups/20270102-ext`.
+- **검증**: 단위 시험 14개, 시험용 로그로 소급 업로드, 콤마에서 실제 로그 한 조각을 분석해 기존 `pt.json`과 변속단·연료·DPF 시작 시각 일치 확인. 오토스톱, 타이어 좌우 차이, ABS·TCS·경고등 켜짐은 실제 로그로 아직 확인하지 못했다.
+- **주의**: 콤마의 `start.sh`, `sunnypilot_collector.py`, `sunnypilot_terminal.py`, `mqb_adapter.py`는 이 저장소에 없다.
+
+---
+
 ## 2027-01-02 01:19 KST · Codex Dev 리플레이 구동 그림과 차체 자세 개편
 
 - ID.4 재생기 원본을 유지하고, 너드 모드에서 기존 WebGL 차량 모델을 레이어 방식의 아테온 구동 그림 및 측면 선화로 교체했다. 반투명 차체 아래에 엔진·DSG·전륜 구동 흐름을 표시하고 전체 제동 압력에 따라 바퀴 재질의 붉은색 강도를 조절한다.
