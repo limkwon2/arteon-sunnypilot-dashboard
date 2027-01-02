@@ -12,7 +12,7 @@ import health from './health.js'
 import sim from './sim.js'
 
 $$('[data-brand]').forEach(e=>e.src=marks[e.dataset.brand])
-await document.fonts.load('700 30px Pretendard').catch(()=>{})
+await Promise.race([document.fonts.load('700 30px Pretendard').catch(()=>{}),new Promise(r=>setTimeout(r,300))])
 const ALL=[['car','차량','car-front',car],['trips','여정','route',trips],['replay','리플레이','clapperboard',replay],['insight','인사이트','chart-no-axes-combined',insight],['health','진단','activity',health],['sim','시뮬','radar',sim]]
 // 새 화면
 const DEV={car:carDev,trips:tripsDev}
@@ -43,6 +43,8 @@ async function show(){
   const el=document.createElement('section');el.className='page p-'+p[0]+(back?' back':'');main.replaceChildren(el);scrollTo(0,0)
   let done=false;const stop=[];const ctx={el,go,alive:()=>my===turn,on:f=>done?f():stop.push(f)}
   leave=()=>{done=true;stop.forEach(f=>{try{f()}catch(e){console.error(e)}})}
+  // 차량 탭은 틀을 먼저 그리고 값을 채운다. 다른 탭은 주행 목록이 와야 그릴 수 있다.
+  if(!S.got.trips&&!(S.dev&&p[0]==='car')){el.innerHTML=wait(4);return}
   try{const v=await (S.dev&&DEV[p[0]]||p[3])(ctx);if(my===turn){view=v;count(el)}}
   catch(e){if(my!==turn)return;console.error(e);el.innerHTML=`<div class="empty">${icon('wifi-off')}<b>불러오지 못했어요</b><button class="btn" id="again">다시 시도</button></div>`;$('#again').onclick=show}
 }
@@ -67,14 +69,20 @@ let fake=null
 async function poll(){
   if(document.hidden&&S.live)return
   try{const s=await api.state();S.live=fake?fake(structuredClone(s)):s}catch{if(S.live)S.live={...S.live,online:false}}
+  S.got.live=true
   head();view?.live?.(S.live)
 }
 S.day=today()
-await poll();main.innerHTML=wait(4)
+restore();show()
+// 서버가 한꺼번에 몰린 요청에 느려지므로 가벼운 것부터 차례로 받는다: 상태, 마지막 주행, 연비, 전체 목록
+const first=poll(),within=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(r,ms))]),left=new Promise(r=>addEventListener('hashchange',r,{once:true}))
+await within(first,1500)
 // 오늘 주행이 없으면 마지막으로 달린 날을 연다.
+// 차량 탭은 마지막 주행만 오면 채운다.
+try{S.trips=await api.recent();S.got.recent=true;if(now==='car'){view?.recent?.();if(view?.far&&!view.known)await within(Promise.race([view.far(),left]),4000)}}catch{}
 try{S.trips=await api.trips();if(S.trips.length&&!S.trips.some(t=>t.day===S.day))S.day=S.trips[0].day}catch{}
-restore();enablePull()
-await show()
+await first;S.got.trips=true;restore();enablePull()
+S.got.recent=true;if(now==='car'&&view?.recent){view.recent();view.far()}else await show()
 setInterval(poll,15000);document.addEventListener('visibilitychange',poll)
 
 /* ---------- 프리뷰 전용: 차량 상태 바꿔 보기 ---------- */

@@ -16,8 +16,10 @@ export async function clearCache(signal){
 // 새로고침한 뒤 보던 탭과 날짜로 돌아간다.
 const save=()=>{try{sessionStorage.setItem(KEEP,JSON.stringify({at:Date.now(),hash:location.hash,day:S.day,trip:S.trip||null}))}catch{}}
 export function restore(){
-  try{const k=JSON.parse(sessionStorage.getItem(KEEP));sessionStorage.removeItem(KEEP);if(!k||Date.now()-k.at>6e4)return
-    if(k.hash)history.replaceState(history.state,'',k.hash);if(S.trips.some(t=>t.day===k.day)){S.day=k.day;S.trip=k.trip}}catch{}}
+  try{const k=JSON.parse(sessionStorage.getItem(KEEP));if(!k||Date.now()-k.at>6e4)return sessionStorage.removeItem(KEEP)
+    // 탭은 바로, 날짜는 주행 목록을 받은 뒤에 되돌린다.
+    if(!S.got.trips){if(k.hash)history.replaceState(history.state,'',k.hash);return}
+    sessionStorage.removeItem(KEEP);if(S.trips.some(t=>t.day===k.day)){S.day=k.day;S.trip=k.trip}}catch{}}
 export function enablePull(){
   if(!supported())return
   let from=null,pull=0,on=false,busy=false,el=null,arc=null

@@ -1,11 +1,14 @@
 // 아테온 새 디자인 카드. 기존 아테온 카드와 따로 등록한다.
-const VERSION='20270102-6',SESSION_MS=3*3600e3
+const VERSION='20270102-10',SESSION_MS=3*3600e3
 class ArteonNextCard extends HTMLElement{
   setConfig(c){this._config=c||{}}
   set hass(h){this._hass=h;if(!this._built)this._build()}
-  async _session(){try{await this._hass.callApi('POST','sunnypilot_arteon/session')}catch(e){console.warn('arteon-next session',e)}}
-  async _build(){
-    this._built=true;this.style.display='block';this._wait=this._loading();this.replaceChildren(this._wait);await this._session();this._at=Date.now()
+  // 동시에 여러 번 부르면 하나로 합친다.
+  _session(){return this._asking||=this._hass.callApi('POST','sunnypilot_arteon/session').catch(e=>console.warn('arteon-next session',e)).finally(()=>{this._asking=null;this._at=Date.now()})}
+  _build(){
+    this._built=true;this.style.display='block';this._wait=this._loading();this.replaceChildren(this._wait)
+    // HA가 처음 뜰 때는 로그인 확인이 늦다. 기다리지 않고 화면부터 연다. 아직 확인 전이면 화면이 다시 요청한다.
+    this._session()
     const f=this._frame=document.createElement('iframe');f.title='Arteon';f.allow='fullscreen; autoplay'
     f.style.cssText='width:100%;height:calc(100dvh - 56px);border:0;display:block;background:transparent'
     f.src=`/local/arteon_next/${VERSION}/index.html`

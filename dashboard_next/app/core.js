@@ -53,13 +53,33 @@ const parts=t=>each(Array.from({length:Math.max(1,Math.ceil(t.duration_s/60))},(
 
 /* 주행 목록. 경로까지 받으면 크므로 지난 날짜의 요약은 이 기기에 저장한다. 위치는 저장하지 않는다. */
 const KEEP='arteon-next-days-1'
+const brief=({route,...t},d)=>({id:t.id,started_at:t.started_at,ended_at:t.ended_at,distance_m:t.distance_m,duration_s:t.duration_s,day:d,points:route?.length||0})
+// 차량 탭에 필요한 것만 먼저 받는다: 마지막으로 달린 날의 주행과 최근 날짜들.
+const dayList=async()=>(await get('live/trips.json?day=dates')).slice().sort().reverse()
+async function recent(){
+  const d=(await dayList())[0]
+  return d?(await dayTrips(d)).map(t=>brief(t,d)).reverse():[]
+}
+// 연비는 지난 날짜면 바뀌지 않으므로 이 기기에 저장해 두고 최근 이틀만 새로 받는다.
+const ECO='arteon-next-eco-1'
+async function economy(early){
+  const days=await dayList(),sum=o=>{const a=Object.values(o),l=a.reduce((s,x)=>s+x[1],0);return l?a.reduce((s,x)=>s+x[0],0)/l:null}
+  let old={};try{old=JSON.parse(localStorage.getItem(ECO))||{}}catch{}
+  const out={};await each(days.slice(0,5),2,async(d)=>{
+    if(old[d]&&d<days[1]&&d!==today()){out[d]=old[d];return}
+    const x=await get('live/day_insights.json?day='+d,3e5).catch(()=>null);if(x)out[d]=[x.km_per_l&&x.fuel_liters?x.fuel_covered_km:0,x.km_per_l&&x.fuel_liters||0];
+    // 짧은 주행만으로는 연비가 크게 치우친다. 3L 넘게 모이면 먼저 보여 준다.
+    if(Object.values(out).reduce((s,x)=>s+x[1],0)>=3)early?.(sum(out))})
+  try{localStorage.setItem(ECO,JSON.stringify(out))}catch{}
+  return sum(out)
+}
 async function trips(){
   const dates=(await get('live/trips.json?day=dates')).sort().reverse();let old={};try{old=JSON.parse(localStorage.getItem(KEEP))||{}}catch{}
   const fresh=new Set([...dates.slice(0,2),today()]),out={}
   await each(dates,4,async d=>{
     if(old[d]?.length&&!fresh.has(d)){out[d]=old[d];return}
     const a=await dayTrips(d)
-    out[d]=await Promise.all(a.map(async({route,...t})=>({id:t.id,started_at:t.started_at,ended_at:t.ended_at,distance_m:t.distance_m,duration_s:t.duration_s,day:d,points:route?.length||0,video:await has(`${t.id.slice(0,8)}_${Math.floor(t.duration_s/120)}`).catch(()=>false)})))})
+    out[d]=await Promise.all(a.map(async t=>({...brief(t,d),video:await has(`${t.id.slice(0,8)}_${Math.floor(t.duration_s/120)}`).catch(()=>false)})))})
   try{localStorage.setItem(KEEP,JSON.stringify(out))}catch{}
   return dates.flatMap(d=>out[d]||[]).sort((a,b)=>a.started_at<b.started_at?1:-1)
 }
@@ -83,7 +103,7 @@ const roadName=(r,b)=>{const x=r||b,no=r?[r.main_building_no,r.sub_building_no].
   return [SIDO[x.region_1depth_name]||x.region_1depth_name,x.region_2depth_name,r?.region_3depth_name||b?.region_3depth_name,r?.road_name,no].filter(Boolean).join(' ')}
 export const api={
   state:()=>get('live/state.json',0),
-  trips,day:d=>dayTrips(d),parts,
+  trips,recent,economy,day:d=>dayTrips(d),parts,
   insights:d=>get('live/day_insights.json?day='+d,3e5),
   summary:()=>get('live/assist_summary.json',3e5),
   consumables:age=>get('consumables',age),saveConsumables:b=>post('consumables',b),
@@ -100,7 +120,7 @@ export const api={
 // 새 화면이 기본이다. 처음 만든 운영 화면은 숨겨 두고 env=prod로만 연다.
 export const isPreview=new URLSearchParams(location.search).has('preview')
 export const isDev=()=>new URLSearchParams(location.search).get('env')!=='prod'
-export const S={dev:isDev(),live:null,day:null,trip:null,trips:[]}
+export const S={dev:isDev(),live:null,day:null,trip:null,trips:[],got:{live:false,recent:false,trips:false}}
 
 /* ---------- 지도 ---------- */
 const touch=matchMedia('(pointer:coarse)').matches
@@ -156,7 +176,8 @@ export function donut(items,big,small){
   return `<svg class="donut" viewBox="0 0 120 120"><circle class="gTrack" cx="60" cy="60" r="50"/>${live.map(x=>{const l=x.v/sum*C,s=`<circle cx="60" cy="60" r="50" style="stroke:${x.c}" stroke-dasharray="${Math.max(.5,l-gap)} ${C}" stroke-dashoffset="${-o}" transform="rotate(-90 60 60)"/>`;o+=l;return s}).join('')}${center(60,60,big,small,{b:25,s:10.5,gap:7,top:true})}</svg>`
 }
 // 숫자가 굴러 올라가는 효과
-export function count(root){if(calm())return;$$('[data-n]',root).forEach(e=>{const to=+e.dataset.n,d=+(e.dataset.d||0);if(!Number.isFinite(to)||e.dataset.done)return;e.dataset.done=1;const t0=performance.now(),f=t=>{const p=Math.min(1,(t-t0)/700),q=1-(1-p)**4;if(!e.isConnected)return;e.firstChild.nodeValue=num(to*q,d);if(p<1)requestAnimationFrame(f)};requestAnimationFrame(f)})}
+export function count(root){if(calm())return;$$('[data-n]',root).forEach(e=>{const to=+e.dataset.n,d=+(e.dataset.d||0);if(!Number.isFinite(to)||e.dataset.done)return;e.dataset.done=1;const t0=performance.now(),f=t=>{const p=Math.min(1,Math.max(0,t-t0)/700),q=1-(1-p)**4;if(!e.isConnected)return;e.firstChild.nodeValue=num(to*q,d);if(p<1)requestAnimationFrame(f)};requestAnimationFrame(f)})}
 export const roll=(v,d=0)=>v==null||!Number.isFinite(+v)?'<span>—</span>':`<span data-n="${v}" data-d="${d}">${num(v,d)}</span>`
 export const empty=(i,t)=>`<div class="empty">${icon(i)}<b>${t}</b></div>`
-export const wait=n=>`<div class="wait">${'<i></i>'.repeat(n)}</div>`
+// 불러오는 중 표시. n은 들어올 내용의 대략적인 줄 수로, 내용이 들어올 때 화면이 튀지 않게 높이만 잡는다.
+export const wait=n=>`<div class="wait" role="status" style="min-height:${Math.min(n*58,240)}px"><i></i><span>불러오는 중</span></div>`
