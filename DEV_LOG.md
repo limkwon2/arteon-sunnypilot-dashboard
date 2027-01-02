@@ -39,7 +39,7 @@
 - **화면 점검**: 휴대폰 뒤로가기로 팝업 닫기, 불러오는 중 표시(첫 화면, 날짜 변경, 영상, 저장), 폭 360px에서 잘리던 버튼과 범례를 고쳤다.
 - **파일**: `dashboard_next/`(신규), `ha_component/sunnypilot_arteon/consumables.py`(신규), `ha_component/sunnypilot_arteon/__init__.py`, `services.yaml`, `ha_component/test_consumables.py`(신규).
 - **검증**: 통합 시험 9개. 실제 차계부의 사본으로 옮기기·저장·알림 확인(기록 수 그대로, 원본 변경 없음). 새 화면은 지어낸 저장 응답과 실제 기록 사본으로 폭 360~2560 화면에서 확인. 실제 휴대폰은 미확인.
-- **HA 반영**: 파일은 올렸고 해시가 같다. 이전 파일은 `/config/carrot_ha/deployment-backups/a1dc65dd5dd3/before/sunnypilot_arteon`. HA Core 재시작과 새 메뉴의 버전 전환은 사용자 승인 대기. 콤마 변경 없음.
+- **HA 반영**: 파일은 올렸고 해시가 같다. 이전 파일은 `/config/carrot_ha/deployment-backups/a1dc65dd5dd3/before/sunnypilot_arteon`. 사용자 승인으로 HA Core를 재시작했고, 새 메뉴를 `20270102-4`로 바꿨다. 소모품 9개가 차계부로 옮겨졌고(꺼 둔 요소수는 값만 보존), 새 화면과 차계부의 값이 같음을 실제 화면에서 확인했다. 관련 오류 기록 없음. 실제 값을 바꿔 저장하는 확인은 아직 하지 않았다. 콤마 변경 없음.
 - **필요 버전**: 소모품은 Carrot HA `main`의 `a1dc65d` 이후가 필요하다.
 
 ---
